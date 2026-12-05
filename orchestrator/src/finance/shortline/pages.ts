@@ -65,4 +65,32 @@ export const SHORTLINE_PAGE_QUERIES: Record<string, PageQueryDef> = {
       { id: "rotation", title: "题材轮动", note: "题材 = 同花顺涨停揭秘的涨停原因拆出的标签;某天没取到按缺数处理,不当 0", endpoint: "cn_shortline_theme_rotation", userArgs: DATE_ONLY },
     ],
   },
+
+  /**
+   * longtou 完整复刻页（原仓库单文件 index.html）的三块底料。
+   *
+   * 它原本是 Python FastAPI 的 `/api/bootstrap`：自己的 SQLite + 一堆旧数据目录。
+   * 这里不搬数据库，只把同一业务日的「盘面事实 / 连板天梯 / 情绪周期」按页面要的名字暴露出来，
+   * 由前端转成 longtou 的 T0/HIST/FUND。这样 Core 不需要认识 longtou，
+   * 页面也不需要直接点名 `cn_shortline_*` 端点。
+   */
+  longtou_bootstrap: {
+    title: "龙头挖掘 · 完整复刻",
+    intent: "longtou 原单页要的盘面事实、连板天梯与情绪周期，按同一业务日给一屏",
+    needsContext: true,
+    blocks: [
+      { id: "facts", title: "盘面事实", endpoint: "cn_shortline_facts", injectContext: true, injectAs: { date: "date" } },
+      { id: "ladder", title: "连板天梯", endpoint: "cn_shortline_board_ladder", injectContext: true, injectAs: { date: "date" } },
+      { id: "cycle", title: "情绪周期", endpoint: "cn_shortline_cycle", injectContext: true, injectAs: { date: "date" } },
+    ],
+  },
+
+  /** longtou 诊断条尾部的实时涨跌停小标；非交易时段端点会如实返回「没有盘中情绪」。 */
+  longtou_live: {
+    title: "龙头挖掘 · 盘中实时",
+    intent: "此刻的涨停 / 跌停家数，只用于诊断条尾部的实时小标",
+    blocks: [
+      { id: "live", title: "盘中情绪", endpoint: "cn_shortline_live" },
+    ],
+  },
 };

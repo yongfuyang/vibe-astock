@@ -35,6 +35,8 @@ test("顶栏标题跟着当前页；认不出的显示「工作空间」", () =>
   assert.equal(navTitle("/signals/gpu-rent"), "产业信号");
   assert.equal(navTitle("/research"), "个股深挖");
   assert.equal(navTitle("/debate"), "多空辩论");
+  assert.equal(navTitle("/longtou"), "龙头挖掘");
+  assert.equal(navTitle("/longtou/themes"), "龙头挖掘");
   assert.equal(navTitle("/whatever"), "工作空间");
   assert.equal(navTitle("/sectors/pcb", FULL), "PCB");
   assert.equal(navTitle("/sectors", FULL), "产业研究");

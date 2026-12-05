@@ -1,0 +1,2527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>龙头挖掘 2.5 · 像素复刻原型</title>
+<style>
+/* ==========================================================================
+   设计令牌 —— 全部来自原程序截图逐像素实测（1230x680 基准窗口）
+   ========================================================================== */
+:root{
+  --bg:#323337;          /* 窗口底：标题栏 / 标签栏外区 / 所有工具栏底色 */
+  --accent:#2196F3;      /* 四周 1px 强调边框 */
+  --tabact:#4A4B51;      /* 激活标签底 */
+  --tabhover:#3B3C40;
+  --tabline:#434447;     /* 标签栏下方 1px 贯穿线 */
+  --panel:#2D2E31;       /* 内容面板底（表格/图表区） */
+  --head:#4C4D50;        /* 表头底 */
+  --headline:#424246;    /* 表头下 1px 暗线 */
+  --listbox:#26272A;     /* 异动监管左侧列表框底 */
+  --dark:#28292C;
+  --txt:#C1C1C3;         /* 常规文字 */
+  --txt2:#EFEFEF;        /* 高亮文字 */
+  --txt3:#8E8F92;        /* 次要文字 */
+  --pink:#FA7ABA; --pinkdot:#FE1492;
+  --badge:#FF69B4;       /* 子标签上方计数徽章（实测 255,105,180） */
+  --sc:#3D3E40;          /* 滚动条滑块（实测 61,62,64） */
+  --btn:#5A71FF; --sub:#6077FF;
+  --c-red:#FE0000; --c-green:#007F00; --c-magenta:#D409D5; --c-fuchsia:#FE00FE;
+  --c-orange:#FEA400; --c-cyan:#00FEFE; --c-yellow:#FEFF00; --c-lime:#A5CE26;
+  --c-blue:#00BEFE; --c-purple:#9270DA; --c-salmon:#FE7F50;
+  --c-up:#FF3B3B; --c-down:#00C853; --c-notice:#00C853;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+/* ==========================================================================
+   ⚠️ 抗锯齿模式：必须禁用 LCD 亚像素渲染（整页最大单一差异源）
+   原程序是 Exui 自绘（GDI ClearType 关 / 灰度抗锯齿），文字边缘一律是同色相
+   位的灰阶过渡色，例如 (164,165,166) (193,193,195) (126,127,130)。
+   而 Edge 在 --disable-gpu 下默认对文字启用 LCD 亚像素抗锯齿，会产生
+   (144,177,202) (176,145,81) 这类**彩色**边缘像素 —— 实测占文字行非背景像素
+   的 71.7%，是我方差异的最大单一来源（原图该处彩色像素数为 0）。
+   --- 为什么不是 translateZ(0) ---
+   实测（aatest2.html 8 组对照）：
+     #app{transform:translateZ(0)}   彩色 71.7%  ← 无效！
+     html,body{transform:translateZ(0)}  彩色 71.7%  ← 无效！
+     #app{opacity:.9999}             彩色 71.7%  ← 无效！
+     *{transform:translateZ(0)}      彩色  0.0%  ← 有效
+     #app{will-change:transform}     彩色  0.0%  ← 有效
+   transform 只把「元素自身」提升为合成层，不会让**后代文字**走灰度抗锯齿；
+   只有 will-change 会给整个子树建立合成层上下文，后代文字才落到灰度路径。
+   故此处用 will-change（比通配 transform 更轻，不引入额外层叠/包含块开销）。
+   ========================================================================== */
+html,body{width:100%;height:100%;background:#111214;overflow:hidden;
+  font-family:SimSun,"宋体",NSimSun,serif}
+.app{will-change:transform}
+
+/* ==========================================================================
+   窗口骨架 —— 纵向结构（逐行实测，1230x680 基准）
+     y=0        1px  强调边框 #2196F3
+     y=1..29    29px 标题栏（底色 #323337，纯平）
+     y=30       1px  标签栏顶边线（三段色）
+     y=31..55   25px 标签主体
+     y=56       1px  标签栏底边线（三段色，与顶边完全同构）
+     y=57..      页面区
+     y=679      1px  下边框；x=0 / x=1229 为左右边框
+   顶/底边三段色（y=30 与 y=56 完全一致）：
+     x=1          ( 50, 51, 55) #323337  ← 左边框内侧留 1px 底
+     x=2..81      ( 74, 75, 81) #4A4B51  ← 激活标签本体
+     x=82..961    ( 67, 68, 71) #434447  ← 12 个标签总宽 960px
+     x=962..1228  ( 59, 60, 64) #3B3C40  ← 标签条右侧空白
+   ========================================================================== */
+.app{position:relative;width:100vw;height:100vh;min-width:1230px;min-height:640px;
+  background:var(--bg);display:flex;flex-direction:column;user-select:none;
+  font-size:12px;color:var(--txt);border:1px solid var(--accent);overflow:hidden}
+
+/* 标题栏：文字 ink bbox 实测 x=567..648(82px) / y=9..22(14行)，中心 607.5
+   → 并非窗口居中（窗口中心 614.5），右侧让出 14px 才能落在 607.5
+   字号 15px letter-spacing:0 才能得到 82px 宽（12px 时只有 69px） */
+.titlebar{height:29px;flex:0 0 29px;position:relative;background:var(--bg)}
+.titlebar .t{position:absolute;left:0;right:14px;top:0;height:29px;line-height:29px;
+  text-align:center;font-size:15px;color:var(--txt);white-space:nowrap}
+
+/* 标题栏右侧 5 个控件：原程序为 Exui 自绘点阵，Unicode 符号会被 Edge 渲染成彩色
+   emoji，故直接以原图裁切块贴回（坐标/尺寸逐像素实测，全部靠右锚定） */
+.wbtn{position:absolute;background-repeat:no-repeat;cursor:pointer}
+.wbtn.pin{right:129px;top:7px;width:51px;height:18px;
+  background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADMAAAASCAIAAAB5M3HuAAABwUlEQVR42mM0MjZnGJSAhYGBQUfbwtjYgYWFlRgNR45uuXnzPJ1cZmBgu2LlxJ8/vxNUzc7OGRyUST+XMTAwEOMsiDJmZmZcslMmT1VVVcMle/v2rZzcbDQ1t2/fwtQCUclCXY9WVpafO38uOSmFgYFh7rw5RoZGSUnJObnZEAYDA0NObjbED/PmzT13/hxEFy8vz4L5i4NDArGEGbVAe3snnB0WFg5h7NyxGxISuHTZ2tofOnwQe2xSN8zgDnL3cIWw4WGGJwF4eXojG0JNl0FiCis4d/7cudxzBD0DcSuVwyw5KQUefXAAiUc4WLVq5dx5c3DlHuSUR02XzZ03Z+68OcgxiOZErOKESw0qArRwIhLw8vI9e/6cti7DFWZ4tEhISEpISLx48XwQhRkk01RX1b548WLtmvWtrc3wbDQwYcbLy4dcmjx//iI+IdbI0Ki6uvbQ4YPz5s35/PkL1VwGL5lwhRlEfN68OUlJKS9evDh3/lxHeycDAwM8S547fy4hMTYvtzAsNGLuvDmMRsbmMdGlq1ZP+fWLcNXJxyfo75eyeEk3nWr0GzfOxsaUEKP6z59f584doE/7jHHQthwBu37QWYls9W8AAAAASUVORK5CYII=")}
+.wbtn.gear{right:88px;top:7px;width:23px;height:18px;
+  background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABcAAAASCAIAAAA/hdJEAAAC7ElEQVR42qVU31MSURQ+i+2Cg0nZkuyiNNokBDaJKJiK5jSOTSWVTxU2TvZ31UwzOja9Kan1ZGQ/JDULSWExKPmlgbirsRu7S/Rwmyxtsqnzcu/57j3fnO/ecw7WaHPAf9uBvRBBEC0Ou9FYRxD40PAIx20d0mjc7muSJC0HQz7frCiK+7NcuHCepqjRMY+hunrw1kA6ndFqyZczvtXV2NUrrorDh0fHHv5FLji+tLycSCQTieRyMKTX04lEkmVZAFhcDOgo3Z8U1dbWUDodoSQMhmrv02kEsiyL4pEFQ4zd3tzV1SnmxWQqFY1+QHgJRVcBgFZL9vdfFwQBx3GPZzydzgAAhmEWi7m+3kxROp7nBeFLLscHQ8zx2pqD5WVnO50hJszz/A5LX99lhglPTj5mmLAgCACgp+nBwQFN+cHPn3NakpRlmeXYQqEgCAITXgkGGaVK1dBw2u8P7CiKxeLWhtN+/yLKQq1Wu93XJiYfBQJLP+S4XJeyGxvPnr9EuZ+qtyy8eYuOFGjxeqdn5+ZdvZeQa7NZY/H4zxQA4Pcv2myNGIYBgKv34qvZOa93+hcWACgWiwBFtC9Tq7e3t3d9RDa7qVAoflt139HOjnZ7c9PY2DhyA4Eli9mM4/jPVzucbanUWrFYBACPZ8Le3NTZ0f7LHzmdbe8j0cC77xK4rS2VSuXqvSh8EWRZJo+Q3d3njh0zjNx/IEkSAOR4Xl2m1lfp0etiqI+0JDl4eyAYDBXkwosXM9nNTQAwGutsjdbSUlXh69d4PPHkiVeWCxUVFa2tLSUlCpPJePfOvXQms8OCqo6mKRzHG60NQ8Mj6+uf9uqvrDx6s//G/OsFURRTqbVIJLq7diORKEK1JGkyGRHLIY2GpqlkMsVyHACcPGn6+HF1asq7fx+JkmQxm8PhFYOh+kyLI53O9PR0o260mM2JZHJvCLZ3viiVhMNhN9adIAhiaPg+x3FoMoiiFGIYn282n8/vz/IP9g09oFhTPwdqhgAAAABJRU5ErkJggg==")}
+.wbtn.min{right:66px;top:14px;width:16px;height:6px;
+  background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAGCAIAAABFHomwAAAAPklEQVR42mM0MjZnIAWwwFm/fv3Co46NjQ1Fw69fv44dPcjLy4tV9efPn62s7SF6mBhIBIxwP5DmJGQh/AAA3vQQWwy7idUAAAAASUVORK5CYII=")}
+.wbtn.max{right:36px;top:8px;width:16px;height:12px;
+  background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAIAAADkharWAAAAaklEQVR42mM0MjZnIAWwwFm/fv3Eo46NjR1Fw69fP48dPcTLy4tV9efPn62s7SB6mOCiuFSjSbGgyenqGaKJXL50HrsfMJ2L1WNMDCQCLDbgDy4W/C7GBEzIYYdLEbIUIzymSYs4tMDBAwDgGSHRT2DYzQAAAABJRU5ErkJggg==")}
+.wbtn.close{right:8px;top:7px;width:14px;height:13px;
+  background-image:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAANCAIAAAAWvsgoAAAAsElEQVR42o2RMQ6DMAxFm4YRn4PM7dAJJA6TKEdCsCLBLSq1IwOM4RxhtcRgyXWiDniJ/PPk/O+ox/N1u1YFHYjIktb6r3jnZluXeRoBSiIQEaCcp3FbFwJ+aAi7MdXQd0QDlEPfGVOFsOeodV7SzFnnCVAcS07id6zzMR7kXskNEP39vKmtm5a5xABPZYV9J2iWo27aLGUyVeaI8ZApcwOS01pLOtnAld8qsmtZmXgCMSqC9R1qvFwAAAAASUVORK5CYII=")}
+
+/* 标签栏：pitch 80px，起点 x=2（.app 边框内再留 1px 底）
+   ⚠️ 关键：非激活标签用 border-left + border-right 各 1px，box-sizing:border-box
+   下每个标签仍占 80px，相邻两标签的边框自然叠成 2px —— 与原图分隔线实测
+   （x=82 为 1px，x=161-162 起每处 2px，x=961 收尾 1px）逐像素吻合 */
+.tabbar{height:27px;flex:0 0 27px;position:relative;background:var(--bg);
+  padding:1px 0 1px 1px;display:flex;align-items:flex-start}
+.tabbar::before,.tabbar::after{content:"";position:absolute;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,#323337 0 1px,#4A4B51 1px 81px,
+    #434447 81px 961px,#3B3C40 961px 100%)}
+.tabbar::before{top:0}
+.tabbar::after{bottom:0}
+.tab{width:80px;height:25px;line-height:25px;text-align:center;font-size:12px;
+  color:var(--txt);cursor:pointer;position:relative;white-space:nowrap;
+  box-sizing:border-box;flex:0 0 80px}
+.tab:not(.active){border-left:1px solid #3B3C40;border-right:1px solid #3B3C40}
+.tab.active{background:var(--tabact);color:#C8C9CA}
+.tab:hover:not(.active){background:var(--tabhover)}
+
+/* 页面容器：从 y=57 起，底部留 4px 窗口底 */
+#pages{flex:1;min-height:0;position:relative;background:var(--bg);margin-bottom:4px}
+.page{position:absolute;inset:0;display:none;min-height:0;background:var(--bg)}
+.page.on{display:flex}
+
+/* ==========================================================================
+   通用两栏：左栏 flex:1，右栏定宽（实测 350/342/364/470…）
+   ========================================================================== */
+.row{flex:1;display:flex;min-height:0;min-width:0;width:100%}
+.col{display:flex;flex-direction:column;min-width:0;min-height:0}
+/* 栏内竖向 BG 空隙（原程序两栏各自独立，中间露出窗口底） */
+.gap-bg{background:var(--bg);flex:0 0 auto}
+/* 面板圆角：实测四角半径 5px（左上角 x=876..880 / y=120..124 依次过渡） */
+.pnl{border-radius:5px;overflow:hidden}
+
+/* ==========================================================================
+   控件
+   ========================================================================== */
+/* 复选框：实测 16x16；未勾选=空心 1px 边框 (142,142,171)；勾选=实心 (96,119,255)+白勾
+   ⚠️ 字号 13px：原图「连板成功率」ink bbox = 65x13px，实测对照表
+      11px→55x11  12px→60x12  12.5px→63x13  13px→65x13 ✓  13.5px→68x12  15px→75x14
+   （标签栏文字则是 12px：原图 48x11，与 12px 实测 48x11 完全一致，勿混用） */
+.chk{display:flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap;
+  height:16px;line-height:16px;
+  font-size:13px}
+.chk i{width:16px;height:16px;box-sizing:border-box;border:1px solid #8E8EAB;
+  display:inline-block;position:relative;flex:0 0 16px;background:transparent;
+  border-radius:1px}
+.chk.on i{background:#6077FF;border-color:#6077FF}
+.chk.on i::after{content:"";position:absolute;left:5px;top:2px;width:5px;height:9px;
+  border:solid #fff;border-width:0 2px 2px 0;transform:rotate(40deg)}
+.c-magenta{color:var(--c-magenta)}.c-red{color:var(--c-red)}.c-fuchsia{color:var(--c-fuchsia)}
+.c-salmon{color:var(--c-salmon)}.c-purple{color:var(--c-purple)}
+.c-white{color:var(--txt)}.c-orange{color:var(--c-orange)}.c-green{color:var(--c-green)}
+.c-cyan{color:var(--c-cyan)}.c-up{color:var(--c-up)}.c-down{color:var(--c-down)}
+.c-gray{color:var(--txt3)}.c-lime{color:var(--c-lime)}.c-notice{color:var(--c-notice)}
+.btn{height:22px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:3px;background:#434447;color:var(--txt);cursor:pointer;white-space:nowrap;font-size:12px}
+.btn:hover{background:#4E4F53}
+.btn.pri{background:var(--btn);color:#fff;border-radius:5px}
+.btn.pri:hover{background:#6C81FF}
+
+/* 右栏页眉的「导出自定义」：实测 88x32、圆角 4px、水平线性渐变，
+   左端 (103,96,255)=#6760FF，右端 (70,138,255)=#468AFF（不是纯色 --btn）。
+   白字标定（bw.py / bw2.py）：原图 ink 69x12、唯一色 23（抗锯齿）→
+   微软雅黑 13px + letter-spacing:1px（雅黑13 得 65x12，加 1px 字距后 69x12）；
+   宋13+ls1.5 也宽 69 但唯一色仅 1（硬边点阵），与原图 23 色不符。 */
+.btn.exp{position:absolute;width:88px;height:32px;border-radius:4px;
+  font-family:'Microsoft YaHei';font-size:13px;letter-spacing:1px;
+  background:linear-gradient(90deg,#6760FF 0%,#468AFF 100%);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  padding-bottom:2px}
+
+/* 日期选择器的左右箭头。实测原图两者形状不同（不是同一个字形）：
+     ◀ 左箭头 : 5x10 细笔画描边三角，笔画 1px，主色 (125,125,125)
+     ▶ 右箭头 : 5x10 实心三角，主色 (125,125,125)
+   用 CSS border 三角实现，避免字体把 ◀▶ 渲染成固定宽度的方块。 */
+.tri{position:absolute;width:0;height:0;display:block;cursor:pointer}
+.tri.r{width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;
+  border-left:5px solid #7D7D7D}
+.tri.l{width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;
+  border-right:5px solid #7D7D7D}
+
+/* 右栏页眉的「连板数徽章」：实测 21x15 椭圆（不是 19x19 圆），
+   底色 #FF69B4，内部数字为蓝色 #0000FF 而非白字（原图 badge1 内 B 像素为 (1,0,255)） */
+.bdg{position:absolute;top:26px;width:21px;height:15px;border-radius:8px;
+  background:var(--badge);color:#0000FF;font-size:10px;line-height:15px;text-align:center}
+
+.dw{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.dw .k{color:var(--sub)}
+.dw .ar{color:var(--txt3);font-size:10px;cursor:pointer;padding:0 1px}
+.dw .v{color:var(--txt2);min-width:72px;text-align:center}
+
+/* 子标签：激活态为 2px 蓝下划线 */
+.subtab{color:var(--txt);cursor:pointer;position:relative;white-space:nowrap;line-height:1}
+.subtab.on{color:var(--txt2)}
+.subtab.on::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;background:var(--sub)}
+.vsep{width:1px;height:14px;background:#696969;flex:0 0 1px;margin:0 4px}
+
+/* ==========================================================================
+   表格 —— 原程序无任何横竖网格线，仅表头底色 + 表头下 1px 暗线
+   ========================================================================== */
+.tbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.tbl th{background:var(--head);color:var(--txt);font-weight:400;
+  text-align:left;padding:0 9px;white-space:nowrap;overflow:hidden;border:none}
+.tbl td{height:22px;padding:0 9px;border:none;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;color:var(--txt)}
+.thead{flex:0 0 auto;background:var(--head);position:relative;display:flex;align-items:center}
+.thead .h{color:var(--txt);padding:0 9px;overflow:hidden;white-space:nowrap;flex:0 0 auto}
+.thead .h.f{flex:1 1 0;min-width:0}
+/* 表头下 1px 暗线 #424246：仅「上表头」有，下表头无线（实测 y=145 有、y=465 无）
+   暗线画在表头盒外（bottom:-1px），保证表头本体是完整 25px 纯 #4C4D50 */
+.thead.line{z-index:1}
+.thead.line::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:var(--headline)}
+.tbody{flex:1;min-height:0;overflow:hidden;background:var(--panel)}
+/* ==========================================================================
+   真实数据行 —— 行高 22px（原程序表体 203px 可容 9 行 + 余量，实测行距 22）
+   列宽全部用百分比，与表头 .h 的百分比一一对应，保证列对齐
+   ========================================================================== */
+.tbody .tr{display:flex;align-items:center;height:22px;flex:0 0 22px;
+  border-bottom:1px solid #2A2B2E}
+.tbody .tr:nth-child(even){background:#2A2B2E}   /* 斑马纹，原程序同款 */
+.tbody .td{padding:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  flex:0 0 auto;font-size:12px;color:var(--txt);line-height:22px}
+.tbody .td.f{flex:1 1 0;min-width:0}
+.tbody .nm{color:var(--txt2)}
+.tbody .lb{color:var(--c-orange)}
+.tbody .rs{color:var(--txt3)}
+.tbody .tm{color:var(--c-cyan)}
+.tbody .no,.tbody .cd{color:var(--txt3)}
+/* 横向滚动条（实测：槽为面板色 45,46,49，滑块 #3D3E40 高 14px 圆角 7px）
+   滑块 x=893..1155 → left:17px width:263px（槽左端 x=876） */
+.hscroll{flex:0 0 14px;height:14px;position:relative;background:var(--panel)}
+.hscroll .thumb{position:absolute;top:0;height:14px;background:var(--sc);border-radius:7px}
+
+/* ==========================================================================
+   图表
+   ========================================================================== */
+.cvwrap{position:relative;min-height:0;overflow:hidden;background:var(--panel);flex:1}
+.cv{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+/* 计数徽章（实测 #FF69B4 圆角，直径 19px） */
+.badge{position:absolute;top:-23px;left:50%;transform:translateX(-50%);
+  min-width:19px;height:19px;border-radius:10px;background:var(--badge);color:#fff;
+  font-size:10px;line-height:19px;text-align:center;padding:0 3px;font-style:normal}
+
+/* ==========================================================================
+   矩阵网格（龙头挖掘 / 竞争成龙）
+   实测行高 24px，表头 30px，无网格线
+   ========================================================================== */
+.mtx{display:flex;flex-direction:column;min-height:0;overflow:hidden;background:var(--panel)}
+.mtx .mh{display:flex;flex:0 0 30px;height:30px;background:var(--head);position:relative}
+.mtx .mh::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--headline)}
+.mtx .mb{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.mtx .mr{display:flex;height:24px;flex:0 0 24px}
+.mtx .cell{padding:0 6px;line-height:30px;overflow:hidden;white-space:nowrap;
+  text-overflow:ellipsis;font-size:12px;color:var(--txt)}
+.mtx .mr .cell{line-height:24px}
+/* 题材热度着色：按涨停家数分级（>=5 主升 / >=3 发酵 / 其他 常规），
+   让矩阵一眼看出当日主线，而不是一片同色文字 */
+.mtx .cell.hot{color:#FE5C5C;font-weight:bold}
+.mtx .cell.warm{color:#FEA400}
+
+/* 密集列表（新闻/热榜） */
+.feed{padding:0 10px;overflow:hidden}
+.feed .it{padding:7px 0;line-height:18px;border-bottom:1px solid #3A3B3E;font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="titlebar">
+    <div class="t">龙头挖掘2.5</div>
+    <div class="wbtn pin" title="置顶"></div>
+    <div class="wbtn gear" title="设置"></div>
+    <div class="wbtn min" title="最小化"></div>
+    <div class="wbtn max" title="最大化"></div>
+    <div class="wbtn close" title="关闭"></div>
+  </div>
+
+  <div class="tabbar" id="tabbar">
+    <div class="tab active" data-p="p1">市场情绪</div><div class="tab" data-p="p2">龙头挖掘</div>
+    <div class="tab" data-p="p3">每日复盘</div><div class="tab" data-p="p4">竞争成龙</div>
+    <div class="tab" data-p="p5">异动监管</div><div class="tab" data-p="p6">板块梳理</div>
+    <div class="tab" data-p="p7">题材推荐</div><div class="tab" data-p="p8">题材库</div>
+    <div class="tab" data-p="p9">排行榜</div><div class="tab" data-p="p10">盯盘精灵</div>
+    <div class="tab" data-p="p11">打赏赞助</div><div class="tab" data-p="p12">迷你看盘</div>
+  </div>
+
+  <div id="pages">
+
+    <!-- ==================== P1 市场情绪 ====================
+         精确实测（1230x680，精确色值比对，纵向/横向均闭合到 1px）：
+         页面容器 y=57..674 (618px)，宽 1228（x=1..1228）
+         左栏：上区 x=10..873 (864) / 下区 x=8..871 (864)，整块左移 2px
+               工具栏 57-89(33) → 图表 90-372(283) → BG 373(1px) → 下区 374-674(301)
+         右栏：上区 x=876..1225 (350) / 下区 x=874..1215 (342)
+               页眉 57-119(63,BG) → 表头 120-144(25) → 暗线 145(1) → 表体 146-348(203)
+               → 滚动条 349-362(14) → 面板 363-364(2) → BG 365-429(65)
+               → 表头 430-464(35) → 表体 465-669(205) → BG 670-674(5) -->
+    <div class="page on" id="p1">
+      <div class="row">
+        <!-- 左栏：x=1..873，上区 margin-left 9 / 下区 margin-left 7 + margin-right 2 -->
+        <div class="col" style="flex:1;min-width:0">
+
+          <!-- 工具栏 33px（页面 y=57..89）。逐像素实测（原图）：
+               ┌ 「连板高度」 tab：文字 ink x=22..69 y=68..81，主色 (193,193,195)=--txt
+               │   （旧实现误用 --txt2=(239,239,239)）；蓝下划线 x=29..62 y=85..87
+               │   下划线是 3 行渐变：#5868F1/#6475F1 → #6C82FF → #5868F1，非纯色
+               ├ 「开始时间：」「结束时间：」是 magenta (254,0,254)=--c-fuchsia，
+               │   不是 --sub 蓝色！ink y=71..82 / y=68..79（后者高 4px，基线不同）
+               ├ 日期值 "2026-11-05"/"2026-12-04"：ink 104x12，主色 (193,193,195)
+               │   而非常见的 --txt2；字重常规（原图笔画主体为 1px，无粗体累加）
+               └ 左右箭头：◀ 为 7x11 细笔画点阵，▶ 为 5x10 实心三角（形状不同！）
+               整块底部 y=90..95 是 6px 高 (45,46,49)=#2D2E31 面板条，贯穿 x=10..873 -->
+          <div style="flex:0 0 33px;height:33px;position:relative;background:var(--bg)">
+            <!-- 面板条 y=90..95（本块 y=33..38），垫在底部 -->
+            <div style="position:absolute;left:-11px;right:-2px;bottom:-6px;height:6px;
+                        background:#2D2E31"></div>
+            <!-- 连板高度 tab：文字 x=22..69（相对本块左内 21），字号 12px
+                 （实测 48x11 ↔ 12px 渲染 48x11 完全一致；13px 会得 52x12 偏大）
+                 下划线 x=29..62 宽 34、y=85..87：三行渐变色而非纯色，
+                 上/下 #5A6BF0、中 #6C82FF（原图实测 (96,123,241)/(104,135,255)/(96,124,242)） -->
+            <div style="position:absolute;left:21px;top:11px;font-size:12px;line-height:11px;
+                        color:var(--txt)">连板高度</div>
+            <div style="position:absolute;left:28px;top:28px;width:34px;height:3px;
+                        background:linear-gradient(180deg,#6070F1 0%,#6C82FF 50%,#6070F2 100%)"></div>
+
+            <!-- ===== 情绪诊断结论条 =====
+                 x=78..430 是本工具栏唯一的空白区（左边「连板高度」占到 69，
+                 右边「开始时间：」从 434 起），宽 352 / 高 33，刚好放一条结论。
+                 这里放 diagnose() 的 brief，把 9 个指标压成「环境｜矛盾｜仓位」三段，
+                 让用户不必自己读 7 条曲线才能判断今天该不该接力。
+                 点击展开 rules 全文（命中依据），便于反驳/复核 —— 结论必须可追溯，
+                 否则就是个不可证伪的分数，没有决策价值。
+                 注意：这块是「新增业务信息」，不是改配色或改布局，
+                 原有元素位置一个都没动。 -->
+            <div id="dxBar" title="点击查看判定依据"
+                 style="position:absolute;left:78px;top:0;width:352px;height:33px;
+                        display:flex;align-items:center;gap:6px;cursor:pointer;
+                        overflow:hidden;white-space:nowrap">
+              <span id="dxLv" style="font-size:12px;line-height:11px;color:var(--txt);
+                    padding:0 5px;height:15px;line-height:15px;border-radius:2px;
+                    background:#3A3B3E">—</span>
+              <span id="dxTxt" style="font-size:12px;line-height:11px;color:var(--txt2);
+                    overflow:hidden;text-overflow:ellipsis">情绪诊断加载中…</span>
+            </div>
+            <!-- 判定依据浮层：默认隐藏，点击结论条切换。
+                 绝对定位挂在本工具栏内，向下展开盖住图表顶部 —— 不占布局空间，
+                 所以不会把下面 283px 的图表挤小（一旦挤小，全部坐标就错位了）。 -->
+            <div id="dxPop" style="display:none;position:absolute;left:78px;top:33px;
+                 width:420px;z-index:50;background:#232427;border:1px solid #424246;
+                 border-radius:4px;padding:8px 10px;box-shadow:0 6px 18px rgba(0,0,0,.55)">
+              <div style="font-size:12px;line-height:16px;color:var(--txt);margin-bottom:6px">
+                情绪诊断依据（点击本行关闭）</div>
+              <div id="dxRules" style="font-size:12px;line-height:17px;color:var(--txt2)"></div>
+              <div id="dxCap" style="font-size:12px;line-height:17px;color:var(--txt3);
+                   margin-top:6px;border-top:1px solid #3A3B3E;padding-top:5px"></div>
+            </div>
+            <!-- 日期选择器：所有子元素直接挂在工具栏内（不再套一层定位父，
+                 否则 14px 文本会被父盒裁剪）。本块左边界 = 页面 x=1，故 left = 页面x - 1。
+                 逐元素实测（原图 ttb_full 扫描，y=60..90）：
+                   开始时间： x=434..485(w=52) y=71..82  magenta 5 个字符位
+                   ◀         x=505..509(w=5)  y=70..79  灰 (125,125,125)
+                   日期1     x=533..608(w=76) y=70..81  主色 (193,193,195)
+                   ▶         x=631..635(w=5)  y=70..79
+                   结束时间： x=664..715(w=52) y=68..79  ← 比开始时间高 3px（基线不同）
+                   ◀         x=735..739(w=5)  y=70..79
+                   日期2     x=763..838(w=76) y=70..81
+                   ▶         x=861..865(w=5)  y=70..79
+                 ⚠ 旧实现把「开始时间：」的「开」字误判成 ◀ 箭头，导致整段错位；
+                   日期值也误用 16px+letter-spacing:1.5（渲染 102x12，宽度虚高，
+                   因为 104 是「箭头+日期」的合计宽度，日期本体只有 76）。 -->
+            <span style="position:absolute;left:434px;top:14px;font-size:12px;line-height:12px;
+                         color:var(--c-fuchsia)">开始时间：</span>
+            <i class="tri l" style="left:504px;top:13px"></i>
+            <span style="position:absolute;left:532px;top:13px;font-size:14px;line-height:11px;
+                         color:var(--txt)">2026-11-05</span>
+            <i class="tri r" style="left:630px;top:13px"></i>
+            <span style="position:absolute;left:664px;top:11px;font-size:12px;line-height:12px;
+                         color:var(--c-fuchsia)">结束时间：</span>
+            <i class="tri l" style="left:734px;top:13px"></i>
+            <span style="position:absolute;left:762px;top:13px;font-size:14px;line-height:11px;
+                         color:var(--txt)">2026-12-04</span>
+            <i class="tri r" style="left:860px;top:13px"></i>
+          </div>
+
+          <!-- 上图表 283px（y=90..372）。复选框行 y=95..110 属面板，故 canvas 下移 24
+               实测：7 个 16x16 方块 x=122/232/322/412/502/592/685（相对本块 112/222/312/402/492/582/675）
+                     文字 x=146/255/346/435/525/615/708（相对 136/245/336/425/515/605/698） -->
+          <div class="cvwrap pnl" style="flex:283 1 0;margin-left:9px">
+            <!-- 复选框行：页面 x 段 = 122..137 / 232..247 / 322..337 / 412..427 /
+                 502..517 / 592..607 / 685..700（间距 110，首 122）
+                 本块起点在页面 x=10（row 左 1 + 左栏 0 + margin-left 9），
+                 故 left 相对值 = 页面 - 10 → 112 / 222 / 312 / 402 / 492 / 582 / 675 ✓（原值正确）
+                 勾选态实测：只有第 2 个（涨停数量）与第 7 个（跌停数量）为实心蓝 (96,119,255)，
+                 其余 5 个为空心框（1px #8E8EAB + 内部背景），此前勾选状态全错 -->
+            <!-- data-k 是序列键，renderP1 按勾选态决定画不画这条线 -->
+            <div style="position:absolute;left:0;right:0;top:5px;height:16px;z-index:2">
+              <div class="chk" data-k="lbr" style="position:absolute;left:112px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-fuchsia">连板成功率</span></div>
+              <div class="chk on" data-k="zt" style="position:absolute;left:222px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-red">涨停数量</span></div>
+              <div class="chk" data-k="sb" style="position:absolute;left:312px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-salmon">三板数量</span></div>
+              <div class="chk" data-k="zb" style="position:absolute;left:402px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-purple">炸板数量</span></div>
+              <div class="chk" data-k="lb" style="position:absolute;left:492px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-cyan">连板数量</span></div>
+              <div class="chk" data-k="lhg" style="position:absolute;left:582px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-orange">连板高度</span></div>
+              <div class="chk on" data-k="dt" style="position:absolute;left:675px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-green">跌停数量</span></div>
+            </div>
+            <div style="position:absolute;left:0;right:0;top:24px;bottom:0">
+              <canvas id="c1" class="cv"></canvas></div>
+          </div>
+
+          <!-- 1px BG 分隔线（贯穿全宽，实测 y=373） -->
+          <div class="gap-bg" style="flex:0 0 1px;height:1px"></div>
+
+          <!-- 下区 301px（y=374..674），左 7px / 右 2px 留白，整块面板色
+               复选框行 16x16 方块 y=391..406，x=235/345/456/568（相对本块 227/337/448/560）
+               文字 x=258/368/479/591（相对 250/360/471/583） -->
+          <div class="col pnl" style="flex:301 1 0;margin-left:7px;margin-right:2px;
+                      background:var(--panel);position:relative">
+            <!-- 复选框行：页面 x 段 = 235..250 / 345..360 / 456..471 / 568..583
+                 本块起点在页面 x=8（row 左 1 + 左栏 0 + margin-left 7），
+                 故 left 相对值 = 227 / 337 / 448 / 560 ✓（原值正确）
+                 勾选态实测：只有第 3 个（短线情绪）为实心蓝，其余 3 个空心 -->
+            <div style="position:absolute;left:0;right:0;top:17px;height:16px;z-index:2">
+              <div class="chk" data-k="xdr" style="position:absolute;left:227px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-white">大肉情绪</span></div>
+              <div class="chk" data-k="xdm" style="position:absolute;left:337px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-white">大面情绪</span></div>
+              <div class="chk on" data-k="xq" style="position:absolute;left:448px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-white">短线情绪</span></div>
+              <div class="chk" data-k="xzs" style="position:absolute;left:560px;top:0"><i style="width:16px;height:16px;flex:0 0 16px"></i><span class="c-white">指数情绪</span></div>
+            </div>
+            <!-- margin-top 由 40 改 36：原图 c2 的 canvas 顶边在页面 y=410（不是 414），
+                 顶部刻度「100」完整占 8 行 y=410..417；若顶边取 414，该字会被裁掉 4 行。
+                 由此 canvas 内所有 y 坐标同步 +4（plotTop 1→5、axisY 240→244、零轴 120→124），
+                 页面上的绝对位置全部不变，只是给文字腾出 4px 头部空间。 -->
+            <div class="cvwrap" style="flex:1;margin-top:36px"><canvas id="c2" class="cv"></canvas></div>
+          </div>
+        </div>
+
+        <!-- 右栏 x=874..1228 (355)：上块 350(margin-left 2) + 下块 342 + 底部 5px BG -->
+        <div class="col" style="flex:0 0 355px;width:355px">
+          <!-- 上块 350px 宽 -->
+          <div class="col" style="flex:0 0 308px;margin-left:2px;width:350px">
+            <!-- 页眉 63px，底色 = 窗口底
+                 ⚠️ 整块按原图逐像素重测（本块起点 = 页面 x=877，页面 y=57）：
+                   日期   ink x=908..973(66) y=67..74(8)  纯色 #FE1492 硬边点阵，无 AA
+                          → 相对本块 left=31 / top=10，字号 11px
+                   徽章   3 个椭圆 21x15：#FF69B4，pink 实心 x=917..935 y=83..96
+                          → 相对 left=40 / 103 / 161，top=26（h=15 而非 19）
+                          内部为「蓝色数字」而非白字：数字 bbox 5x8 @ x=923..927 y=86..93
+                   蓝条   88x32 圆角 4px，水平线性渐变 (103,96,255)→(70,138,255)
+                          = #6760FF → #468AFF；位置 x=1118..1205 y=85..116
+                          → 相对 left=241 / top=28（旧实现误写 106x32 纯色，且多画一条）
+                   子标签 4 个灰色文字 bbox：x=889..916 / 947..974 / 1006..1032 / 1063..1090
+                          → 相对 left=12 / 70 / 129 / 186，文字 ink y=93..104（top=36）
+                   导出自定义 文字白 bbox x=1128..1195 y=95..106，字号 12px -->
+            <div style="flex:0 0 63px;height:63px;position:relative;background:var(--bg)">
+              <div style="position:absolute;left:31px;top:10px;color:#FE1492;
+                          font-size:11px;line-height:8px;letter-spacing:0">2026-11-30</div>
+              <!-- 徽章：21x15 椭圆，#FF69B4，内部蓝色数字（非白字） -->
+              <div class="bdg" style="left:40px">13</div>
+              <div class="bdg" style="left:103px">10</div>
+              <div class="bdg" style="left:161px">5</div>
+              <!-- 子标签：位置由实测 bbox 反推（文字 ink 起 x=889 → 本块 12） -->
+              <div style="position:absolute;left:12px;top:36px;display:flex;
+                          align-items:flex-start;color:var(--txt)">
+                <div class="subtab" data-g="rt1" style="width:58px">二板</div>
+                <div class="subtab on" data-g="rt1" style="width:59px">三板</div>
+                <div class="subtab" data-g="rt1" style="width:57px">四板</div>
+                <div class="subtab" data-g="rt1">更高</div>
+              </div>
+              <!-- 导出自定义：88x32 圆角，水平渐变 #6760FF→#468AFF -->
+              <div class="btn pri exp" style="left:241px;top:28px;padding-left:1px">导出自定义</div>
+            </div>
+
+            <!-- 表头 25px + 1px 暗线（实测 y=120..144，暗线 y=145 #424246） -->
+            <div class="thead line" style="flex:0 0 25px;height:25px;border-radius:5px 4px 0 0">
+              <div class="h" style="width:20%">股票</div><div class="h" style="width:11%">连板</div>
+              <div class="h" style="width:23%">涨停原因</div><div class="h" style="width:20%">涨停时间</div>
+              <div class="h f" style="width:26%">流通市值</div>
+            </div>
+            <div class="tbody" id="rtTop" style="flex:203 1 0;border-radius:0 0 5px 5px"></div>
+            <!-- 滚动条 14px：滑块实测 x=893..1155（左偏 17，宽 263），槽为面板色 -->
+            <div class="hscroll" style="flex:0 0 14px;border-radius:0 0 5px 5px">
+              <div class="thumb" style="left:17px;width:263px"></div></div>
+            <!-- 滚动条下 2px 面板（实测 y=363..364 仍是面板色） -->
+            <div style="flex:0 0 2px;height:2px;background:var(--panel)"></div>
+          </div>
+
+          <!-- 右栏下块：BG 65px (y=365..429) + 表头 35px (430..464) + 表体 205px (465..669)
+               ⚠️ rcol.py 在 x=1000 逐行色段实测：原图 y=365 起即为 (50,51,55) BG，
+                  一直到 y=429；y=430 才转表头色 (76,77,80)。故 BG 区是 65px，块高 305px。
+                  （曾误判块起点为 374、把块高压到 56px，导致表头/表体上移 9px、底栏崩坏。）
+               BG 区实测内容（相对本块起点 x=874 / y=365）：
+                 子标签「晋级失败」ink x=878..933 → left=4，y=383..395 → top=18
+                 子标签「集合竞价」ink x=959..1014 → left=85
+                 蓝色下划线 x=890..923 (34x5) y=400..404 → left=16 / top=35
+                 绿字「12-04 昨日二板晋级失败的股票(0)」x=884..1067 y=412..423 → left=10 / top=47
+                 蓝色渐变按钮 88x32 x=1108..1195 y=395..426 → left=234 / top=30 -->
+          <div class="col" style="flex:0 0 305px;width:342px">
+            <div style="flex:0 0 65px;height:65px;background:var(--bg);position:relative">
+              <!-- 子标签：原图 ink 56x13，st.py 标定 = 微软雅黑 14px（雅黑14 得 56x13），
+                   不是宋体点阵（宋12 得 47x12 且唯一色仅 1）。ink dy=+3 → div top = 380-365 = 15。
+                   两标签主色同为 (193,193,195)，即都是未选中态，选中靠下划线表达。 -->
+              <div style="position:absolute;left:4px;top:18px;font-family:'Microsoft YaHei';
+                          font-size:14px;line-height:14px;color:#C1C1C3;cursor:pointer"
+                   data-g="rt2">晋级失败</div>
+              <div style="position:absolute;left:85px;top:18px;font-family:'Microsoft YaHei';
+                          font-size:14px;line-height:14px;color:#C1C1C3;cursor:pointer"
+                   data-g="rt2">集合竞价</div>
+              <!-- 蓝下划线：实测 x=890..921 (32x4) y=401..404 → left=16 / top=36 -->
+              <div style="position:absolute;left:16px;top:36px;width:32px;height:4px;
+                          background:linear-gradient(180deg,#5F7CF1 0%,#6584FF 50%,#5F7CF2 100%)"></div>
+              <!-- 绿字：实测 x=884..1067 y=412..423（12px 高），主色 (14,207,44) -->
+              <div style="position:absolute;left:10px;top:47px;font-size:12px;
+                          line-height:12px;color:var(--c-notice)" id="failCnt">12-04 昨日二板晋级失败的股票(0)</div>
+              <!-- 蓝色渐变按钮：88x32 x=1108..1195 y=395..426 → left=234 / top=30 -->
+              <div class="btn pri exp" style="left:234px;top:30px">导出自定义</div>
+            </div>
+            <!-- 下表头 35px，下方无暗线（实测 y=465 直接接面板） -->
+            <div class="thead" style="flex:0 0 35px;height:35px;border-radius:5px 4px 0 0">
+              <div class="h" style="width:11%">编号</div><div class="h" style="width:20%">股票</div>
+              <div class="h" style="width:21%">封成比 / 板数</div><div class="h" style="width:35%">板块</div>
+              <div class="h f" style="width:13%">代码</div>
+            </div>
+            <div class="tbody" id="rtBot" style="flex:205 1 0;border-radius:0 0 5px 5px"></div>
+          </div>
+
+          <!-- 底部 5px 窗口底（y=670..674） -->
+          <div class="gap-bg" style="flex:1 1 auto;min-height:5px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P2 龙头挖掘 ====================
+         实测：左栏 工具区 57-89(33px) → 矩阵 90-379(290px) → 工具条 380-394 → BG 395-440
+               → 下区 441-674。右栏 364px：页眉 95-177 → 表头 178-207(30px) → 表体 → BG
+               → 子标签 → 表头 → 表体 -->
+    <div class="page" id="p2">
+      <div class="row">
+        <div class="col" style="flex:1">
+          <div style="flex:0 0 33px;height:33px;display:flex;align-items:center;gap:26px;padding:0 12px">
+            <div class="subtab on" data-g="p2src">开盘啦精选</div>
+            <div class="subtab" data-g="p2src">选股宝</div>
+            <div class="subtab" data-g="p2src">百日新高</div>
+          </div>
+          <div class="mtx" style="flex:290 1 0">
+            <div class="mh">
+              <div class="cell" style="width:44px;flex:0 0 44px">序号</div>
+              <div class="cell" id="p2dates" style="flex:1;display:flex;padding:0"></div>
+            </div>
+            <div class="mb"><div id="p2grid" style="display:flex;flex-direction:column"></div></div>
+          </div>
+          <div style="flex:0 0 15px;height:15px;display:flex;align-items:center;gap:14px;padding:0 12px">
+            <div class="subtab on" data-g="p2tab">题材历史</div>
+            <div class="subtab" data-g="p2tab">题材强度</div>
+            <div class="vsep"></div>
+            <div class="btn" style="height:20px">清除缓存</div>
+            <div class="btn" style="height:20px">刷新列表</div>
+            <div style="margin-left:auto;color:var(--txt2)">2026-12-04</div>
+          </div>
+          <div class="gap-bg" style="flex:0 0 46px;height:46px"></div>
+          <div class="col" style="flex:234 1 0">
+            <div style="flex:0 0 24px;height:24px;display:flex;align-items:center;
+                        justify-content:center;gap:26px">
+              <div class="chk on"><i></i><span class="c-white">涨停数量</span></div>
+              <div class="chk"><i></i><span class="c-white">涨停高度</span></div>
+              <div class="chk"><i></i><span class="c-white">大面数量</span></div>
+              <div class="chk"><i></i><span class="c-white">跌停高度</span></div>
+              <div class="chk"><i></i><span class="c-white">炸板数量</span></div>
+            </div>
+            <div class="cvwrap"><canvas id="p2cv" class="cv"></canvas></div>
+          </div>
+        </div>
+
+        <div class="col" style="flex:0 0 364px;width:364px">
+          <div style="flex:0 0 83px;height:83px;display:flex;align-items:center;
+                      padding:0 10px;gap:14px;background:var(--bg)">
+            <span style="color:var(--txt2)">涨停</span>
+            <div class="subtab on" data-g="p2lb">首板</div>
+            <div class="subtab" data-g="p2lb">二板</div>
+            <div class="subtab" data-g="p2lb">三板</div>
+            <div class="subtab" data-g="p2lb">四板</div>
+            <div class="subtab" data-g="p2lb">更高</div>
+          </div>
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:14%">编号</div><div class="h" style="width:22%">股票</div>
+            <div class="h" style="width:12%">连板</div><div class="h" style="width:22%">涨停原因</div>
+            <div class="h" style="width:16%">涨停时间</div><div class="h f" style="width:14%">成交</div>
+          </div>
+          <div class="tbody" style="flex:200 1 0"></div>
+          <div class="vscroll"><div class="thumb"></div></div>
+          <div style="flex:0 0 56px;height:56px;background:var(--bg);display:flex;
+                      align-items:center;justify-content:space-between;padding:0 10px">
+            <div style="display:flex;gap:14px">
+              <div class="subtab" data-g="p2b2">大幅回撤</div>
+              <div class="subtab on" data-g="p2b2">昨日涨停竞价表现</div>
+            </div>
+            <div class="btn pri" style="height:26px">导入通达信</div>
+          </div>
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:16%">编号</div><div class="h" style="width:28%">股票名称</div>
+            <div class="h" style="width:22%">涨幅</div><div class="h f" style="width:34%">股票题材</div>
+          </div>
+          <div class="tbody" style="flex:224 1 0"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P3 每日复盘 ====================
+         实测：工具区 60-159(100px，底色 #45454D)；表头 161-190(30px)；表体 191-674 -->
+    <div class="page" id="p3">
+      <div class="col" style="flex:1">
+        <div style="flex:0 0 100px;height:100px;background:#45454D;display:flex;
+                    flex-direction:column;justify-content:center;gap:6px;padding:0 10px">
+          <div style="display:flex;align-items:center;gap:16px;height:20px">
+            <div class="chk"><i></i><span class="c-white">覆盖标记</span></div>
+            <div class="chk"><i></i><span class="c-white">标记连板</span></div>
+            <div class="chk"><i></i><span class="c-white">标记成交额</span></div>
+            <div class="chk"><i></i><span class="c-white">过滤ST</span></div>
+            <div class="chk"><i></i><span class="c-white">标记颜色</span></div>
+            <div class="chk"><i></i><span class="c-white">零加标记</span></div>
+            <div class="chk"><i></i><span class="c-white">开始标记</span></div>
+            <div class="chk"><i></i><span class="c-white">清除标记</span></div>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:14px">
+              <div class="dw"><span class="k">通达信路径</span><span class="v" style="min-width:150px">D:\new_tdx</span></div>
+              <div class="subtab on" data-g="p3rng">今天</div>
+              <div class="subtab" data-g="p3rng">3天前</div>
+              <div class="subtab" data-g="p3rng">5天前</div>
+              <div class="subtab" data-g="p3rng">10天前</div>
+              <div class="subtab" data-g="p3rng">全部</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:20px;height:20px">
+            <div class="subtab on" data-g="p3src">选股宝</div>
+            <div class="subtab" data-g="p3src">开盘啦</div>
+            <div class="subtab" data-g="p3src">同花顺</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:16px;height:20px">
+            <div class="subtab on" data-g="p3c1">涨停</div>
+            <div class="subtab" data-g="p3c1">炸板</div>
+            <div class="subtab" data-g="p3c1">竞价</div>
+            <div class="subtab" data-g="p3c1">跌停</div>
+            <div class="subtab" data-g="p3c1">新股</div>
+            <div class="subtab" data-g="p3c1">大面</div>
+            <div class="vsep"></div>
+            <div class="subtab" data-g="p3c2">成交额前20</div>
+            <div class="subtab on" data-g="p3c2">五日涨幅</div>
+            <div class="subtab" data-g="p3c2">十日涨幅</div>
+            <div class="vsep"></div>
+            <div class="subtab" data-g="p3c3">市场梯队</div>
+            <div class="subtab on" data-g="p3c3">市场核心</div>
+          </div>
+        </div>
+        <div class="row" style="flex:1">
+          <div class="col" style="flex:1">
+            <div class="thead" style="flex:0 0 30px;height:30px">
+              <div class="h" style="width:5%">编号</div><div class="h" style="width:8%">股票代码</div>
+              <div class="h" style="width:9%">股票名称</div><div class="h" style="width:6%">价格</div>
+              <div class="h" style="width:6%">涨幅</div><div class="h" style="width:5%">连板</div>
+              <div class="h" style="width:19%">涨停原因</div><div class="h" style="width:8%">首次涨停</div>
+              <div class="h" style="width:8%">最后涨停</div><div class="h" style="width:8%">封单额</div>
+              <div class="h" style="width:8%">成交额</div><div class="h f" style="width:10%">流通市值</div>
+            </div>
+            <div class="tbody"></div>
+          </div>
+          <div class="col" style="flex:0 0 250px;width:250px">
+            <div class="thead" style="flex:0 0 30px;height:30px">
+              <div class="h" style="width:56%">涨停原因</div><div class="h f" style="width:44%">涨停数量</div>
+            </div>
+            <div class="tbody"></div>
+            <div style="flex:0 0 22px;height:22px;display:flex;align-items:center;
+                        padding:0 10px;color:var(--c-notice)">总涨停</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P4 竞争成龙 ====================
+         实测：矩阵1 80-315；工具条 316-329；BG 330-337；矩阵2 339-395；下区 397-672 -->
+    <div class="page" id="p4">
+      <div class="col" style="flex:1">
+        <div class="mtx" style="flex:236 1 0">
+          <div class="mh">
+            <div class="cell" style="width:44px;flex:0 0 44px">序号</div>
+            <div class="cell" id="p4dates1" style="flex:1;display:flex;padding:0"></div>
+          </div>
+          <div class="mb"><div id="p4grid1" style="display:flex;flex-direction:column"></div></div>
+        </div>
+        <div style="flex:0 0 14px;height:14px;display:flex;align-items:center;gap:20px;padding:0 12px">
+          <div class="subtab on" data-g="p4tab">题材梯队</div>
+          <div class="subtab" data-g="p4tab">市场梯队</div>
+          <div class="subtab" data-g="p4tab">市场情绪</div>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
+            <span style="color:var(--txt2)">2026-12-04</span>
+            <div class="btn" style="height:20px">刷新列表</div>
+            <div class="btn" style="height:20px">清除缓存</div>
+          </div>
+        </div>
+        <div class="gap-bg" style="flex:0 0 8px;height:8px"></div>
+        <div class="mtx" style="flex:276 1 0">
+          <div class="mh">
+            <div class="cell" style="width:44px;flex:0 0 44px">序号</div>
+            <div class="cell" id="p4dates2" style="flex:1;display:flex;padding:0"></div>
+          </div>
+          <div class="mb"><div id="p4grid2" style="display:flex;flex-direction:column"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P5 异动监管 ====================
+         实测：左侧列表框 91-670（宽 322px，无表头）；右栏表头 88-122(35px)；表体 123-672 -->
+    <div class="page" id="p5">
+      <div class="row">
+        <div class="col" style="flex:0 0 322px;width:322px;background:var(--listbox)">
+          <div style="flex:1;display:flex;flex-direction:column;gap:2px;padding:8px 10px">
+            <div class="subtab on" data-g="p5l" style="padding:9px 10px;font-size:13px">严重异动</div>
+            <div class="subtab" data-g="p5l" style="padding:9px 10px;font-size:13px">重点监控</div>
+          </div>
+        </div>
+        <div class="col" style="flex:1;background:var(--panel)">
+          <div class="thead" style="flex:0 0 35px;height:35px">
+            <div class="h" style="width:10%">序号</div><div class="h" style="width:18%">股票名称</div>
+            <div class="h" style="width:22%">监控开始日期</div><div class="h" style="width:22%">监控结束日期</div>
+            <div class="h f" style="width:28%">类别</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P6 板块梳理 ====================
+         实测：图表1 60-319；BG 320-355；表头 357-386(30px)；表体 387-674 -->
+    <div class="page" id="p6">
+      <div class="col" style="flex:1">
+        <div class="cvwrap" style="flex:260 1 0"><canvas id="p6cv1" class="cv"></canvas></div>
+        <div class="gap-bg" style="flex:0 0 36px;height:36px"></div>
+        <div class="cvwrap" style="flex:36 1 0;flex:0 0 36px;display:none"><canvas id="p6cv2" class="cv"></canvas></div>
+        <div style="flex:0 0 30px;height:30px;display:flex;align-items:center;gap:16px;padding:0 10px">
+          <div class="subtab on" data-g="p6t">精选</div>
+          <div class="subtab" data-g="p6t">活跃</div>
+          <span style="color:var(--txt2)">2026-12-04</span>
+          <div class="vsep"></div>
+          <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
+          <div class="dw"><span class="k">结束时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
+          <div class="btn" style="height:20px">刷新列表</div>
+          <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+        </div>
+        <div class="col" style="flex:288 1 0">
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:14%">板块名称</div><div class="h" style="width:4%">涨停</div>
+            <div class="h" style="width:4.5%">涨幅</div><div class="h" style="width:5.5%">主力净额</div>
+            <div class="h" style="width:14%">子版块</div><div class="h" style="width:10%">股票名称</div>
+            <div class="h" style="width:7%">价格涨幅</div><div class="h" style="width:7.5%">资金净额</div>
+            <div class="h" style="width:6%">换手z</div><div class="h" style="width:7.5%">涨停封单</div>
+            <div class="h" style="width:7%">热门板块</div><div class="h" style="width:7%">实际流通</div>
+            <div class="h f" style="width:6%">成交额</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P7 题材推荐 ====================
+         实测：工具条 63-72；上区 81-364；BG 365-391(27px)；下区 392-674
+              上区竖分隔 376-399 与 768-791（三段） -->
+    <div class="page" id="p7">
+      <div class="col" style="flex:1">
+        <div style="flex:0 0 24px;height:24px;display:flex;align-items:center;padding:0 10px">
+          <span style="color:var(--txt2)">关联板块</span>
+        </div>
+        <div class="row" style="flex:284 1 0">
+          <div class="col" style="flex:1">
+            <div class="thead" style="flex:0 0 26px;height:26px">
+              <div class="h" style="width:8%">编号</div><div class="h" style="width:66%">标题</div>
+              <div class="h f" style="width:26%">热度</div>
+            </div>
+            <div class="tbody"><div class="feed" id="p7feed"></div></div>
+          </div>
+          <div class="col" style="flex:0 0 391px;width:391px">
+            <div class="thead" style="flex:0 0 26px;height:26px">
+              <div class="h" style="width:12%">编号</div><div class="h" style="width:24%">股票代码</div>
+              <div class="h" style="width:24%">股票名称</div><div class="h" style="width:20%">最新涨幅</div>
+              <div class="h f" style="width:20%">个股热度</div>
+            </div>
+            <div class="tbody"></div>
+          </div>
+        </div>
+        <div class="gap-bg" style="flex:0 0 27px;height:27px;display:flex;align-items:center;gap:22px;padding:0 10px">
+          <div class="subtab on" data-g="p7t">今日潜力题材</div>
+          <div class="subtab" data-g="p7t">今日头条</div>
+          <div class="subtab" data-g="p7t">同花顺热榜</div>
+        </div>
+        <div class="row" style="flex:283 1 0">
+          <div class="col" style="flex:1">
+            <div style="flex:0 0 20px;height:20px;display:flex;align-items:center;
+                        padding:0 10px;font-size:11px;color:var(--c-notice)">正在查找今日潜力题材稍等片刻</div>
+            <div class="tbody"><div class="feed" id="p7news"></div></div>
+          </div>
+          <div class="col" style="flex:0 0 391px;width:391px">
+            <div class="tbody"><div class="feed" id="p7hot"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P8 题材库 ====================
+         实测：同 P6（图表 60-319 + BG + 表头 357-386 + 表体） -->
+    <div class="page" id="p8">
+      <div class="col" style="flex:1">
+        <div class="cvwrap" style="flex:260 1 0"><canvas id="p8cv1" class="cv"></canvas></div>
+        <div class="gap-bg" style="flex:0 0 36px;height:36px"></div>
+        <div style="flex:0 0 30px;height:30px;display:flex;align-items:center;gap:16px;padding:0 10px">
+          <div class="subtab on" data-g="p8t">精选</div>
+          <div class="subtab" data-g="p8t">活跃</div>
+          <span style="color:var(--txt2)">2026-12-04</span>
+          <div class="vsep"></div>
+          <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
+          <div class="dw"><span class="k">结束时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
+          <div class="btn" style="height:20px">刷新列表</div>
+          <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+        </div>
+        <div class="col" style="flex:288 1 0">
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:12%">板块名称</div><div class="h" style="width:4%">涨停</div>
+            <div class="h" style="width:4%">涨幅</div><div class="h" style="width:5%">主力净额</div>
+            <div class="h" style="width:12%">子版块</div><div class="h" style="width:10%">股票名称</div>
+            <div class="h" style="width:6.5%">价格涨幅</div><div class="h" style="width:6.5%">资金净额</div>
+            <div class="h" style="width:5.5%">换手z</div><div class="h" style="width:7%">涨停封单</div>
+            <div class="h" style="width:6.5%">热门板块</div><div class="h" style="width:7%">实际流通</div>
+            <div class="h" style="width:6.5%">成交额</div><div class="h f" style="width:7.5%">自定义</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P9 排行榜 ====================
+         实测骨架同 P10（工具条 62-91 / 左表头 96-125 / 右页眉 63px + 表头 120-149）
+         左栏 = 关联板块股票表；右栏 = 热榜（竖分隔 359-363） -->
+    <div class="page" id="p9">
+      <div class="row">
+        <div class="col" style="flex:0 0 362px;width:362px">
+          <div style="flex:0 0 34px;height:34px;display:flex;align-items:center;padding:0 10px">
+            <span style="color:var(--txt2)">关联板块</span>
+          </div>
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:10%">编号</div><div class="h" style="width:22%">股票代码</div>
+            <div class="h" style="width:24%">股票名称</div><div class="h" style="width:22%">最新涨幅</div>
+            <div class="h f" style="width:22%">个股热度</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+        <div class="col" style="flex:1">
+          <div style="flex:0 0 63px;height:63px;display:flex;align-items:flex-end;gap:22px;
+                      padding:0 10px 10px;background:var(--bg)">
+            <div class="subtab on" data-g="p9t">今日潜力题材</div>
+            <div class="subtab" data-g="p9t">今日头条</div>
+            <div class="subtab" data-g="p9t">同花顺热榜</div>
+          </div>
+          <div class="tbody"><div class="feed" id="p9hot"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P10 盯盘精灵 ====================
+         实测：工具条 62-91；左表头 96-125(30px)；表体 126-669
+              右栏 912 处竖分隔，页眉 57-119(63px)，表头 120-149(30px) -->
+    <div class="page" id="p10">
+      <div class="row">
+        <div class="col" style="flex:1">
+          <div style="flex:0 0 34px;height:34px;display:flex;align-items:center;gap:16px;padding:0 10px">
+            <div class="dw"><span class="k">通达信路径</span><span class="v" style="min-width:160px">D:\new_tdx</span></div>
+            <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+          </div>
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:8%">编号</div><div class="h" style="width:26%">题材名称</div>
+            <div class="h" style="width:22%">题材热度</div><div class="h" style="width:14%">涨停</div>
+            <div class="h f" style="width:30%">排名变化</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+        <div class="col" style="flex:0 0 318px;width:318px">
+          <div class="thead" style="flex:0 0 30px;height:30px;margin-top:63px">
+            <div class="h" style="width:24%">股票名称</div><div class="h" style="width:16%">价格</div>
+            <div class="h" style="width:16%">涨幅</div><div class="h" style="width:20%">人气值</div>
+            <div class="h f" style="width:24%">题材</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P11 打赏赞助 ====================
+         原程序截图缺失（当时点标签未生效，截到的是盯盘精灵）。按实测骨架保留，内容为打赏区。 -->
+    <div class="page" id="p11">
+      <div class="col" style="flex:1;align-items:center;justify-content:center">
+        <div style="width:420px;background:var(--panel);border:1px solid #434447;border-radius:6px;
+                    padding:26px 24px;display:flex;flex-direction:column;align-items:center;gap:14px">
+          <div style="font-size:15px;color:var(--txt2)">打赏赞助</div>
+          <div style="width:150px;height:150px;background:#EFEFEF;display:flex;align-items:center;
+                      justify-content:center;color:#323337;font-size:12px">收款码</div>
+          <div style="font-size:12px;color:var(--txt3);text-align:center;line-height:20px">
+            感谢支持本工具持续更新<br>赞助后可在设置中查看授权状态
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== P12 迷你看盘 ====================
+         实测骨架同 P10，右栏有子标签（人气排行榜/竞价板块/连板股板块） -->
+    <div class="page" id="p12">
+      <div class="row">
+        <div class="col" style="flex:1">
+          <div style="flex:0 0 34px;height:34px;display:flex;align-items:center;gap:16px;padding:0 10px">
+            <div class="dw"><span class="k">通达信路径</span><span class="v" style="min-width:160px">D:\new_tdx</span></div>
+            <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+          </div>
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:8%">编号</div><div class="h" style="width:26%">题材名称</div>
+            <div class="h" style="width:22%">题材热度</div><div class="h" style="width:14%">涨停</div>
+            <div class="h f" style="width:30%">排名变化</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+        <div class="col" style="flex:0 0 318px;width:318px">
+          <div style="flex:0 0 33px;height:33px;display:flex;align-items:flex-end;gap:16px;
+                      padding:0 10px 8px;margin-top:30px;background:var(--bg)">
+            <div class="subtab on" data-g="p12t">人气排行榜</div>
+            <div class="subtab" data-g="p12t">竞价板块</div>
+            <div class="subtab" data-g="p12t">连板股板块</div>
+          </div>
+          <div class="thead" style="flex:0 0 30px;height:30px">
+            <div class="h" style="width:10%">编号</div><div class="h" style="width:26%">股票代码</div>
+            <div class="h" style="width:26%">股票名称</div><div class="h" style="width:19%">排名变化</div>
+            <div class="h f" style="width:19%">涨幅</div>
+          </div>
+          <div class="tbody"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ==========================================================================
+   公共绘图 —— Canvas 手绘，像素级贴近原程序
+   ========================================================================== */
+/* ==========================================================================
+   ★ 5x8 点阵字库 —— 从原图逐像素提取，字符 100% 一致
+   原程序（易语言 + Exui）的「文字」全部走 GDI 点阵字体：纯色、无抗锯齿、
+   字高固定 8px。用 ctx.fillText 画出来必然带灰度过渡色（原图该位置只有
+   #C0C0C1 一种颜色，fillText 会摊出几十种），像素统计永远对不上。
+   实测字形（x 为相对起点，宽度 3~5）：
+       0 ███        1  ▌        2 ███      3 ███
+         █ █          ▌▌         █ █        █ █
+         █ █          ▌           █          █
+         █ █          ▌          █         ███
+         █ █          ▌         █            █
+         █ █          ▌        █             █
+         █ █          ▌       █             █ █
+         ███         ███      ███           ███
+   字符步进固定 6px（字形宽 5 或 3/4，右侧补空格到 6）。
+   ========================================================================== */
+const GLYPH={
+  '0':{w:5,r:['.###.','#...#','#...#','#...#','#...#','#...#','#...#','.###.']},
+  '1':{w:3,r:['.#.','##.','.#.','.#.','.#.','.#.','.#.','###']},
+  '2':{w:5,r:['.###.','#...#','#...#','...#.','..#..','.#...','#....','#####']},
+  '3':{w:5,r:['.###.','#...#','....#','..##.','....#','....#','#...#','.###.']},
+  '4':{w:5,r:['...#.','..##.','..##.','.#.#.','#..#.','#####','...#.','..###']},
+  '5':{w:5,r:['#####','#....','#....','####.','#...#','....#','#...#','.###.']},
+  '6':{w:5,r:['..##.','.#..#','#....','#.##.','##..#','#...#','#...#','.###.']},
+  '7':{w:4,r:['####','...#','..#.','..#.','.#..','.#..','.#..','.#..']},
+  '8':{w:5,r:['.###.','#...#','#...#','.###.','#...#','#...#','#...#','.###.']},
+  '9':{w:5,r:['.###.','#...#','#...#','#..##','.##.#','....#','#..#.','.##..']},
+  '-':{w:6,r:['......','......','......','######','......','......','......','......']},
+  '.':{w:2,r:['..','..','..','..','..','..','..','##']}
+};
+const GLYPH_H=8, GLYPH_ADV=6;
+/* 点阵文字宽度（用于居中/右对齐） */
+function bmpW(s){return s.length?GLYPH_ADV*s.length-GLYPH_ADV+ (GLYPH[s[0]]?GLYPH[s[0]].w:5):0;}
+function bmpWidth(s){
+  let w=0;
+  for(const ch of s){const g=GLYPH[ch]; w+= g? (g.w===6?6:GLYPH_ADV) : GLYPH_ADV;}
+  return w>0?w:0;
+}
+/* 逐像素画点阵文字，绝不产生抗锯齿。
+   x,y = 左上角；align: 'left'|'center'|'right'（相对给定 x） */
+function bmpText(ctx,s,x,y,align){
+  let tot=0;
+  for(const ch of s){const g=GLYPH[ch]; tot += g?GLYPH_ADV:GLYPH_ADV;}
+  let cx=Math.round(x);
+  if(align==='center') cx=Math.round(x-tot/2);
+  else if(align==='right') cx=Math.round(x-tot);
+  const cy=Math.round(y);
+  for(const ch of s){
+    const g=GLYPH[ch];
+    if(g){
+      for(let r=0;r<g.r.length;r++){
+        const row=g.r[r];
+        for(let c=0;c<row.length;c++){
+          if(row[c]==='#') ctx.fillRect(cx+c,cy+r,1,1);
+        }
+      }
+    }
+    cx+=GLYPH_ADV;
+  }
+}
+function setup(cv){
+  const dpr=window.devicePixelRatio||1;
+  /* ⚠️ 必须量父容器，不能量 canvas 自己。
+     flex 算出的 CSS 尺寸常是小数（如 259.61px），浏览器把 bitmap 拉伸到该尺寸并插值，
+     1px 硬边线会被摊成两行半透明，颜色取样全部失真 —— 所以要把 canvas 的 CSS 尺寸
+     钉死为整数。但一旦钉死（style.height=240px），canvas 就不再跟随父容器变化，
+     下次再量 canvas 自己仍是 240px，形成自引用死锁（窗口从 588 拉到 680 后，
+     两张图永久停在 240 高，X 轴比原图短 17~20px）。改为每次量父容器的内容盒，重算。 */
+  const par=cv.parentElement;
+  const r=par.getBoundingClientRect();
+  if(r.width<2||r.height<2) return null;
+  const W=Math.round(r.width), H=Math.round(r.height);
+  cv.style.width=W+'px'; cv.style.height=H+'px';
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.imageSmoothingEnabled=false;
+  return {ctx,W,H,top:Math.round(r.top)};
+}
+/* 折线图（与原程序一致：无水平网格线、无边框，只有
+   1px Y 轴竖线 + 1px X 轴横线 + 每档 6px 刻度短线 + 曲线 + 点阵文字）
+   原图实测几何（页面坐标）：
+     上图表 轴交点 (42,352)，竖线 y=131..352，横线 x=37..870，刻度 y=131/168/205/241/278/315/352
+     下图表 轴交点 (46,654)，竖线 y=415..654，横线 x=41..868，零轴 y=534..535
+   全部用「显式像素坐标」传入，避免依赖容器高度导致整体漂移。 */
+function lineChart(cv,opt){
+  const s=setup(cv); if(!s) return; const {ctx,W,H}=s;
+  const padL=opt.padL??58,padR=opt.padR??14,padB=opt.padB??26;
+  const xOver=opt.xOver??0, xEnd=opt.xEnd??4;
+  const lo=opt.min,hi=opt.max;
+  /* plotTop / axisY 为 canvas 内坐标；未给则退回 padT/(H-padB) */
+  const plotTop = opt.plotTop ?? (opt.padT??16);
+  const axisY   = opt.axisY ?? (H-padB);
+  const ys=v=>plotTop+(axisY-plotTop)*(1-(v-lo)/(hi-lo));
+  /* null = 该日无数据。绘图端统一跳过：不连线、不画点、不挂标签。
+     折线按「连续非空段」分段绘制，遇到 null 就断开 —— 这样只有单日数据的
+     序列会呈现为一个孤点（而非一条横贯全屏的假平线）。 */
+  const ok=v=>v!=null && isFinite(v);
+  /* 标签占位表：key = 数据点序号 i，value = 该列已用掉的标签字顶 y 列表。
+     每次 setOption 重建，避免上一帧的占位残留导致标签越推越高。 */
+  const LBL={};
+  const n=opt.labels.length;
+  /* 数据点 x 用实测值（原图数据点并非铺满轴线：上 50.5..842.5，下 56.5..842.5） */
+  const dX0 = opt.dataX0 ?? padL, dX1 = opt.dataX1 ?? (W-padR);
+  const xs=i=>dX0+(dX1-dX0)*(n>1?i/(n-1):0);
+
+  /* ---- Y 轴刻度文字：5x8 点阵，右对齐；字顶 = 刻度线 y - 5（实测） ---- */
+  ctx.fillStyle=opt.tickColor||'#C0C0C1';
+  const tickRX = opt.tickRX ?? (padL-9);   /* 文字右缘 x（canvas 内） */
+  for(const t of opt.yticks){
+    bmpText(ctx,String(t), tickRX, Math.round(ys(t))-5, 'right');
+  }
+  /* 零轴（仅下图表）：实测页面 y=534..535 双行、色 #A5CE26、x=68..848（纯色段）
+     → canvas 内 y=120..121、x=60..840（c2 左上角在页面 (8,414)）
+     两端各被左右两侧的黄色标记部分遮挡，故纯色段起点略内缩；按含抗锯齿的
+     完整范围量到 x=62..853，此处取纯色段 60..840 + 两端各留 2px 抗锯齿余量 */
+  if(opt.zeroLine){
+    const zy=opt.zeroLine.y!=null?opt.zeroLine.y:Math.round(ys(0));
+    ctx.fillStyle=opt.zeroLine.color;
+    const zx0=opt.zeroLine.x0!=null?opt.zeroLine.x0:Math.round(padL+6);
+    const zx1=opt.zeroLine.x1!=null?opt.zeroLine.x1:Math.round(W-padR-6);
+    ctx.fillRect(zx0,zy,zx1-zx0+1,2);
+  }
+  /* 坐标轴：1px #000（竖线 + 横线）；Y 轴每档带 5px 刻度短线，用 fillRect 保证硬边 */
+  ctx.fillStyle='#000';
+  const ax=Math.round(padL), ay=Math.round(plotTop), ay2=Math.round(axisY);
+  const axL=Math.round(padL-xOver), axR=Math.round(W-xEnd);
+  ctx.fillRect(ax,ay,1,ay2-ay+1);
+  ctx.fillRect(axL,ay2,axR-axL+1,1);
+  for(const t of opt.yticks) ctx.fillRect(ax-5,Math.round(ys(t)),5,1);
+
+  /* 预扫描：把**所有**序列的数据点屏幕坐标先算出来，供下面判断「这一点是否会被
+     后来者盖住」。必须在绘制循环之前做，否则画到第 N 条时还不知道第 N+1 条
+     会不会压在它身上 —— 而序列是顺序绘制的，后画的永远覆盖先画的。 */
+  const allPts=[];
+  for(const sr of opt.series){
+    if(sr.labelOnly) continue;
+    sr.data.forEach((v,i)=>{
+      if(!ok(v)) return;
+      allPts.push([Math.round(xs(i)),Math.round(ys(v)),sr.color]);
+    });
+  }
+
+  for(const sr of opt.series){
+    /* labelOnly：只画数值标签，不画折线（原程序黄线即如此） */
+    if(!sr.labelOnly){
+      /* 折线用 1px stroke：原图折线是「1px 抗锯齿」——
+         实测线体两侧有大量混合色（#622225 / #961719 / #0E660F），
+         说明原程序这条线是矢量抗锯齿绘制，不是点阵硬边。 */
+      ctx.strokeStyle=sr.color; ctx.lineWidth=sr.width||1;
+      ctx.lineJoin='round'; ctx.lineCap='round';
+      /* 分段绘制：只在「连续有效点」之间连线，遇到 null 断开 */
+      ctx.beginPath();
+      let pen=false;
+      sr.data.forEach((v,i)=>{
+        if(!ok(v)){ pen=false; return; }
+        const y=ys(v);
+        if(pen) ctx.lineTo(xs(i),y); else { ctx.moveTo(xs(i),y); pen=true; }
+      });
+      ctx.stroke();
+    }
+    if(sr.dots){ctx.fillStyle=sr.color;
+      sr.data.forEach((v,i)=>{if(!ok(v))return;
+        ctx.beginPath();ctx.arc(xs(i),ys(v),1.7,0,Math.PI*2);ctx.fill();});}
+    /* 数据点标记：分两种形状（均由原图逐像素实测确定）
+       · 折线系列（红/绿/蓝）：**5x5 硬边实心方块 + 1x1 纯白中心**
+         实测依据：蓝 idx18 为 y=541..545 × x=737..741 的完整 5x5 硬边，
+         白心在 (739,543)；红 21/22、绿 22/22、蓝 22/22 全部检出白心
+         （红 idx9 被绿线贯穿遮挡，是唯一例外）
+       · 黄色系列（labelOnly，只有标签无折线）：**直径约 5px 的抗锯齿圆点**
+         实测依据：其掩码为 3/5/5/5/5/3 的圆形轮廓（非方形 5x5），
+         且纯黄像素每点仅约 13 个 —— 其余全是抗锯齿过渡色，
+         说明原程序此处用的是矢量圆（arc+fill），而非 fillRect 硬边块
+       ⚠️ 白心必须延后到**所有系列画完之后**统一绘制：
+         红 idx5 红标记(页面333)与绿标记(页面337)相距仅 4px，绿线在顶点处的
+         抗锯齿会以约 30% alpha 盖住红标记的白心（实测原图该点 (249,333) 是
+         纯白 255,255,255，而逐系列绘制时被染成 (178,216,178) 绿白混色）。
+         把白心抽成最后一层，可保证所有白心恒为纯白，与原图一致。 */
+    if(sr.marker!==false && sr.marker!=='circle'){
+      sr.data.forEach((v,i)=>{
+        if(!ok(v)) return;
+        const px=Math.round(xs(i)), py=Math.round(ys(v));
+        ctx.fillStyle=sr.color;
+        ctx.fillRect(px-2,py-2,5,5);
+      });
+    }
+    /* 重合点让位：7 条序列共用一个 Y 轴，量纲差两三个数量级
+       （涨停 39 / 连板 145 / 连板高度 6 / 三板 3），多条序列的点会落在同一像素附近，
+       后画的 5x5 实心块把先画的整个盖住 —— 洋红与橙色曾因此像素归零，用户以为没画。
+
+       ⚠ 判据不能是「有效点数 <= 2」。早期版本这么写过，当时确实只有当日孤点；
+         但 lb/lhg/sb/lbr 的历史已从 市场梯队.json 还原，各自有 10 个点，
+         点数判据失效，而它们与涨停(39~429)共用 Y 轴时仍被压到轴底几十像素内，
+         10 个点全部挤在一起互相遮盖。所以正确判据是**实际绘制坐标是否挨得近**，
+         而不是数据点多少。下面按像素距离判断，与数据规模无关。 */
+    if(sr.marker!=='circle'){
+      const pts=sr.data.map((v,i)=> ok(v)?[Math.round(xs(i)),Math.round(ys(v))]:null)
+                        .filter(Boolean);
+      /* 逐点检查：与该序列前面已画的点、以及所有已画序列的点相距 < 5px 即视为重合 */
+      const drawn=[];                       // 本次已画点的屏幕坐标
+      sr.data.forEach((v,i)=>{
+        if(!ok(v)) return;
+        const px=Math.round(xs(i)), py=Math.round(ys(v));
+        let crowded = drawn.some(([ax,ay])=>Math.abs(ax-px)<5 && Math.abs(ay-py)<5);
+        /* 再与「其他序列」的点比一次：其他序列是后画的，
+           只要别的序列有点落在同处，本点迟早会被盖掉，现在就得留边框 */
+        if(!crowded){
+          crowded = allPts.some(([ax,ay,c])=>
+            c!==sr.color && Math.abs(ax-px)<5 && Math.abs(ay-py)<5);
+        }
+        drawn.push([px,py]);
+        if(crowded){
+          ctx.strokeStyle=sr.color; ctx.lineWidth=1;
+          ctx.strokeRect(px-4.5,py-4.5,9,9);
+        }
+      });
+    }
+    if(sr.marker==='circle'){
+      /* 黄色圆点：实测掩码 y=532..537（6 行）x 跨 6~7 列，圆心有 1x1 纯白。
+         半径依据：原图单点「黄色覆盖度权重」均值 20.58（19.13~24.90），
+         πr²≈19.6 → r=2.5；白心在末层统一补画 */
+      sr.data.forEach((v,i)=>{
+        if(!ok(v)) return;
+        ctx.fillStyle=sr.color;
+        ctx.beginPath(); ctx.arc(xs(i),ys(v),2.5,0,Math.PI*2); ctx.fill();
+      });
+    }
+    /* 数值标签：5x8 点阵，居中于数据点，字顶 = 顶点 y - 15（实测悬距众数）
+       实测：红/蓝两色各 5~8 个可检出点，悬距众数均为 15px（14 次之）；
+       15px = 字高 8px + 字底到折线顶点间隙 7px */
+    if(sr.valLabel){
+      ctx.fillStyle=sr.color;
+      sr.data.forEach((v,i)=>{
+        if(!ok(v)) return;
+        const lx=Math.round(xs(i));
+        /* 标签碰撞剔除：7 条序列共用一个 Y 轴，量纲差两个数量级
+           （涨停 39 / 连板成功率 28 / 三板 3），当日单点序列的 y 会挤在十几像素内，
+           标签必然叠字。这里按「同 x 列内已被占用的 y」做纵向让位，
+           每冲突一次上推 10px（>字高 8px），保证 7 个数字都读得出来。
+           顺序：先画长序列（历史完整的），短序列后画并让位，视觉优先级更高。 */
+        let ly=Math.round(ys(v)-15);
+        const used=LBL[i]||(LBL[i]=[]);
+        while(used.some(u=>Math.abs(u-ly)<10)) ly-=10;
+        used.push(ly);
+        bmpText(ctx,String(v), lx, ly, 'center');
+      });
+    }
+    if(sr.tag){
+      ctx.fillStyle=sr.color;
+      const ty=opt.zeroLine?opt.zeroLine.y:Math.round(ys(0));
+      sr.data.forEach((v,i)=>{
+        bmpText(ctx,String(v), xs(i), Math.round(ty-15), 'center');
+      });
+    }
+  }
+  /* ---- 白心：最后一层，覆盖所有折线与标记，恒为纯白 ----
+     两种系列都有白心（实测黄圆点圆心同样是纯白）：
+     红 idx5(页面333) 与绿标记(页面337) 仅隔 4px，绿线抗锯齿会以约 30% alpha
+     压住红白心（逐系列绘制时该点被染成 (178,216,178)），抽成末层才恢复纯白。 */
+  for(const sr of opt.series){
+    if(sr.marker!==false){
+      ctx.fillStyle='#FFFFFF';
+      sr.data.forEach((v,i)=>{
+        ctx.fillRect(Math.round(xs(i)),Math.round(ys(v)),1,1);
+      });
+    }
+  }
+  /* X 轴标签：5x8 点阵，居中于数据点，字顶 = 轴下 7px
+     labelDX：标签相对数据点的额外横向偏移。原图该偏移非 0（数据点居中于
+     自己的 x，但标签字形宽 28 而行高 30 的步进盒居中会产生 -1.5 落点差），
+     故单列此参数，避免为了对齐标签去移动整条折线。 */
+  ctx.fillStyle=opt.tickColor||'#C0C0C1';
+  const ldx=opt.labelDX??0;
+  opt.labels.forEach((t,i)=>{
+    bmpText(ctx,t, xs(i)+ldx, Math.round(axisY+7), 'center');
+  });
+}
+/* 柱状图：零轴着色，正红负绿
+   与原程序一致：Y 轴 1px 硬边黑线 + 每档 5px 刻度短线 + 5x8 点阵文字；
+   水平参考线为 1px 半透明灰（原图实测 #3A3B3E 混合背景后约 55% 不透明度）。 */
+function barChart(cv,opt){
+  const s=setup(cv); if(!s) return; const {ctx,W,H}=s;
+  const padL=opt.padL??46,padR=opt.padR??12,padT=opt.padT??14,padB=opt.padB??24;
+  const lo=opt.min??0,hi=opt.max;
+  const ys=v=>padT+(H-padT-padB)*(1-(v-lo)/(hi-lo));
+  const n=opt.labels.length;
+  const bw=(W-padL-padR)/n, iw=bw*(opt.inner??0.62);
+  /* 水平参考线（1px，半透明） */
+  ctx.fillStyle=opt.gridColor||'#3A3B3E';
+  for(const t of opt.yticks){
+    const y=Math.round(ys(t));
+    ctx.globalAlpha=.55; ctx.fillRect(Math.round(padL),y,W-padR-Math.round(padL),1); ctx.globalAlpha=1;
+  }
+  /* Y 轴竖线 + 刻度短线（硬边 fillRect） */
+  ctx.fillStyle='#000';
+  const ax=Math.round(padL);
+  ctx.fillRect(ax,Math.round(padT),1,Math.round(H-padB)-Math.round(padT)+1);
+  for(const t of opt.yticks) ctx.fillRect(ax-5,Math.round(ys(t)),5,1);
+  /* 柱子 */
+  const y0=ys(0);
+  opt.data.forEach((v,i)=>{
+    const x=Math.round(padL+bw*i+(bw-iw)/2), y=ys(v);
+    ctx.fillStyle=v>=0?(opt.upColor||'#FF3B3B'):(opt.dnColor||'#00C853');
+    ctx.fillRect(x,Math.round(Math.min(y,y0)),Math.round(iw),Math.max(1,Math.round(Math.abs(y0-y))));
+  });
+  /* 刻度文字：5x8 点阵，右对齐，字顶 = 刻度 y - 4（8px 字高的垂直居中） */
+  ctx.fillStyle=opt.tickColor||'#C0C0C1';
+  const tRX=opt.tickRX ?? (Math.round(padL)-8);
+  for(const t of opt.yticks) bmpText(ctx,String(t),tRX,Math.round(ys(t))-4,'right');
+  /* X 标签：5x8 点阵，居中 */
+  opt.labels.forEach((t,i)=>bmpText(ctx,t,padL+bw*i+bw/2,Math.round(H-padB)+6,'center'));
+}
+/* 双 Y 轴折线：左侧 aTicks、右侧 bTicks，均为 5x8 点阵 + 硬边轴 */
+function dualChart(cv,opt){
+  const s=setup(cv); if(!s) return; const {ctx,W,H}=s;
+  const padL=opt.padL??46,padR=opt.padR??46,padT=14,padB=22;
+  const n=opt.labels.length;
+  const xs=i=>padL+(W-padL-padR)*(n>1?i/(n-1):0);
+  const yA=v=>padT+(H-padT-padB)*(1-(v-opt.aMin)/(opt.aMax-opt.aMin));
+  const yB=v=>padT+(H-padT-padB)*(1-(v-opt.bMin)/(opt.bMax-opt.bMin));
+  /* 水平参考线：1px 半透明 */
+  ctx.fillStyle=opt.gridColor||'#3A3B3E';
+  for(const t of opt.aTicks){
+    const y=Math.round(yA(t));
+    ctx.globalAlpha=.55; ctx.fillRect(Math.round(padL),y,W-padR-Math.round(padL),1); ctx.globalAlpha=1;
+  }
+  /* 左右两条 Y 轴竖线 */
+  ctx.fillStyle='#000';
+  ctx.fillRect(Math.round(padL),padT,1,Math.round(H-padB)-padT+1);
+  ctx.fillRect(Math.round(W-padR),padT,1,Math.round(H-padB)-padT+1);
+  /* 刻度短线 */
+  for(const t of opt.aTicks) ctx.fillRect(Math.round(padL)-5,Math.round(yA(t)),5,1);
+  for(const t of opt.bTicks) ctx.fillRect(Math.round(W-padR)+1,Math.round(yB(t)),5,1);
+  /* 折线 */
+  for(const sr of opt.series){
+    ctx.strokeStyle=sr.color; ctx.lineWidth=1;
+    ctx.lineJoin='round'; ctx.lineCap='round';
+    ctx.beginPath();
+    sr.data.forEach((v,i)=>{const y=(sr.axis==='b'?yB:yA)(v); i?ctx.lineTo(xs(i),y):ctx.moveTo(xs(i),y);});
+    ctx.stroke();
+  }
+  /* 刻度文字 */
+  ctx.fillStyle=opt.tickColor||'#C0C0C1';
+  for(const t of opt.aTicks) bmpText(ctx,String(t),Math.round(padL)-6,Math.round(yA(t))-4,'right');
+  for(const t of opt.bTicks) bmpText(ctx,String(t),Math.round(W-padR)+6,Math.round(yB(t))-4,'left');
+  /* X 标签 */
+  opt.labels.forEach((t,i)=>bmpText(ctx,t,xs(i),Math.round(H-padB)+5,'center'));
+}
+
+/* ==========================================================================
+   数据
+   ========================================================================== */
+/* ==========================================================================
+   数据层 v2 —— 真实快照 + 历史缓存
+   --------------------------------------------------------------------------
+   【为什么要换数据源】
+   原数据源（开盘啦 / 选股宝）已失效。实测 D:/onesmart/pyk/龙头/龙头挖掘/数据/
+   下 4 个 GBK JSON：市场梯队 2026-12-04 仅 10 条且 题材/流通市值 全空；
+   题材列表 11 条字段全空；题材涨停 {"炸扳股票":{},"大幅回撤":{}}；
+   百日新高 历史停在 2024-05。原程序已无数据可跑。
+
+   【新数据源】通达信 MCP tdx_screener，一次返回涨停全字段：
+   连板天数 / 几天几板 / 首封时间 / 涨停原因 / 板型 / 封成比 / 封单金额，
+   正好覆盖「市场梯队」与「市场情绪」两页的全部输入，且不需要爬虫和 cookie。
+
+   【口径校准 · 重要】
+   上图表 红色 = 涨停数量、绿色 = **跌停数量**（此前误标为「连板数量」）。
+   依据三条：
+     [1] 图例第 2「涨停数量」与第 7「跌停数量」是勾选态（实心蓝方块），
+         而第 5「连板数量」未勾选 —— canvas 里只有两条线，必是 2 与 7；
+     [2] 红/绿两条序列呈严格跷跷板：idx12 红146/绿17（强势日）、
+         idx11 红27/绿367（崩盘日）、idx16 红429/绿6（极强日）；
+         只有「涨停家数 vs 跌停家数」才有这种互斥关系，连板数不会与涨停数互斥；
+     [3] 绿色峰值 441 已超出 Y 轴上限 429（曲线冲出轴顶 6px），
+         连板家数不可能长期大于涨停家数，而跌停家数可以。
+   ========================================================================== */
+let TODAY="2026-12-04";
+let T0={
+  date:TODAY,
+  /* 计数取自 tdx_screener 的 meta.total（接口权威值，非人工统计） */
+  ztTotal:39, dtTotal:62, zbTotal:28,
+  /* 涨停明细（39 条全量，字段来自 tdx_screener 2026.12.04 快照）
+     [代码, 名称, 涨幅%, 连续涨停天数, 几天几板, 首次涨停, 涨停原因, 板型] */
+  zt:[
+    ["603232","格尔软件",9.99,3,"5天4板","09:25:01","芯片.量子科技.信创","一字板"],
+    ["600839","四川长虹",9.97,1,"6天4板","13:02:36","固态电池.非周期股",""],
+    ["600410","华胜天成",10.00,1,"6天4板","09:32:44","非周期股.芯片.云服务.人工智能","换手板"],
+    ["002226","江南化工",10.03,2,"2天2板","09:25:00","化学制品.民爆","一字板"],
+    ["002268","电科网安",10.02,2,"5天3板","09:25:00","量子科技.密码安全","一字板"],
+    ["000555","神州信息",9.97,2,"6天3板","09:25:00","量子科技.AI智能体.人工智能","一字板"],
+    ["000066","中国长城",10.02,1,"1天1板","09:39:15","量子科技.非周期股","换手板"],
+    ["002298","中电鑫龙",10.00,1,"7天4板","09:39:45","储能.人工智能.信创.电商概念.电网设备.人脸识别",""],
+    ["000521","长虹美菱",10.09,1,"1天1板","09:31:48","量子科技.专项贷款.国企改革",""],
+    ["002086","东方海洋",10.09,1,"11天6板","09:34:36","渔业.预制菜.冷链物流.基因概念.无实控人","换手板"],
+    ["001255","博菲电气",10.00,2,"2天2板","09:30:12","回购计划.活跃小盘非融.微盘精选.电网设备","换手板"],
+    ["603838","四通股份",10.01,1,"1天1板","09:25:00","人民币贬值受益.智能家居.摘帽.家居用品","一字板"],
+    ["000628","高新发展",9.99,1,"1天1板","10:01:48","芯片.储能.国企改革.创投概念.房屋建设.四川自贸区","换手板"],
+    ["002042","华孚时尚",9.97,1,"1天1板","10:52:18","粤港澳.算力租赁.电商概念.华为概念.纺织制造.DeepSeek概念",""],
+    ["002026","山东威达",9.99,1,"5天3板","09:41:03","固态电池.储能.机器人概念","换手板"],
+    ["300366","创意信息",20.00,1,"3天2板","13:05:39","摘帽.工业互联.软件服务",""],
+    ["600895","张江高科",10.01,1,"1天1板","13:47:46","光刻机.周期股","换手板"],
+    ["600198","大唐电信",10.03,3,"3天3板","09:25:01","量子科技.芯片.国企改革","Ｔ字板"],
+    ["600171","上海贝岭",10.02,1,"1天1板","09:37:52","存储芯片.芯片.国企改革","换手板"],
+    ["000536","华映科技",9.97,3,"3天3板","10:14:03","芯片.国企改革.光学光电.华为概念.MiniLED","换手板"],
+    ["002889","东方嘉盛",9.97,1,"6天3板","13:15:18","区块链.跨境电商.人工智能.电商概念.机器人概念.光刻机","换手板"],
+    ["000417","合百集团",9.96,1,"1天1板","10:27:06","新零售.国企改革.跨境电商.虚拟数字人","换手板"],
+    ["603038","华立股份",10.03,1,"1天1板","09:25:00","量子科技.活跃小盘非融.华为鲲鹏","Ｔ字板"],
+    ["600371","万向德农",10.00,1,"5天2板","10:21:34","专项贷款.乡村振兴.种植业.摩根中国A股基金持股.转基因","换手板"],
+    ["600156","华升股份",10.00,1,"1天1板","14:21:42","国企改革.跨境电商.电商概念.折叠屏.纺织制造","换手板"],
+    ["688489","三未信安",20.00,2,"5天3板","09:38:55","芯片.量子科技.信创","换手板"],
+    ["002855","捷荣技术",9.96,1,"1天1板","10:17:06","微小盘股.储能.华为概念.消费电子",""],
+    ["688709","成都华微",20.02,1,"1天1板","09:44:52","量子科技.存储芯片","换手板"],
+    ["688081","兴图新科",19.98,1,"1天1板","09:39:32","量子科技","换手板"],
+    ["000545","金浦钛业",10.00,2,"2天2板","09:42:24","储能.锂电池概念.图们江.钒钛.化学原料","换手板"],
+    ["603169","兰石重装",10.04,2,"2天2板","09:51:01","可控核聚变.储能.国企改革","换手板"],
+    ["002959","小熊电器",10.01,1,"1天1板","13:51:24","回购计划.跨境电商.电商概念.新零售","换手板"],
+    ["605018","长华集团",10.03,1,"11天5板","09:38:22","人形机器人.储能.机器人概念.股权转让.飞行汽车","换手板"],
+    ["600571","信雅达",9.98,1,"1天1板","09:30:26","量子科技.AI智能体.人工智能","换手板"],
+    ["688656","浩欧博",20.00,1,"1天1板","10:20:01","生物制品.医疗器械概念.体外诊断","换手板"],
+    ["603919","金徽酒",9.97,1,"1天1板","10:14:21","专项贷款.高分红股.酿酒.消费金融","换手板"],
+    ["600120","浙江东方",10.05,1,"1天1板","09:30:06","量子科技.国企改革.多元金融","换手板"],
+    ["600180","*ST瑞茂",9.88,6,"6天6板","09:34:24","ST板块.电商概念","换手板"],
+    ["603377","ST东时",9.92,1,"1天1板","09:38:19","ST板块.人工智能","换手板"]
+  ],
+  /* 炸板明细（全量 28 条）：[代码, 名称, 涨幅%, 涨停打开次数, 首次涨停时间]
+     —— 封住又打开 = 承接不足，是「晋级失败」最直接的证据；
+     打开次数越多说明抛压越重、承接越弱，排序优先级最高 */
+  zb:[
+    ["002642","荣联科技", 9.29,15,"09:25:01"],["002104","恒宝股份", 8.03, 4,"—"],
+    ["002017","东信和平", 6.76, 4,"—"],["603626","科森科技", 0.43, 4,"—"],
+    ["002767","先锋电子", 2.92, 4,"—"],["002246","北化股份",-0.61, 3,"—"],
+    ["002164","宁波东力", 1.29, 2,"—"],["002324","普利特",   1.56, 2,"—"],
+    ["603009","北特科技", 4.03, 2,"—"],["301225","恒勃股份", 7.90, 2,"—"],
+    ["603893","瑞芯微",   2.18, 1,"—"],["002708","光洋股份", 2.50, 1,"—"],
+    ["688262","国芯科技", 7.95, 1,"—"],["002432","九安医疗", 3.94, 1,"—"],
+    ["600641","先导基电",-3.18, 1,"—"],["000700","模塑科技",-3.11, 1,"—"],
+    ["603039","泛微网络", 0.12, 1,"—"],["003029","吉大正元", 6.78, 1,"—"],
+    ["002069","獐子岛",   4.28, 1,"—"],["002213","大为股份", 3.29, 1,"—"],
+    ["605289","罗曼股份",-2.41, 1,"09:25:01"],["002037","保利联合",-1.94, 1,"09:30:12"],
+    ["603956","威派格",   2.57, 1,"10:03:30"],["003040","楚天龙",   5.05, 1,"13:30:48"],
+    ["000802","北京文化", 3.69, 1,"09:30:54"],["000670","盈方微",   1.45, 1,"09:34:48"],
+    ["002398","垒知集团", 3.22, 1,"09:37:00"],["002528","*ST英飞",  8.42, 0,"14:30:33"]
+  ]
+};
+
+/* ==========================================================================
+   资金面附加字段（独立映射表，避免把 39 行明细写成 12 列难读）
+   来源：tdx_screener("今日涨停的股票 流通市值 封单金额 封成比") 12-04 快照，
+         两页共 38 条；*ST瑞茂(600180) 不在该筛选中，由 tdx_quotes 补流通市值，
+         封单/封成比/打开次数三项该源无值，如实置 null（界面显示「—」，不编造）。
+   字段：[流通市值(亿), 封单额(亿), 封成比, 涨停打开次数]
+   封成比 = 封单量 / 成交量（倍数）：>1 表示封单比当日成交还多，封得极死；
+            <0.1 表示封单远小于成交，随时可能开板 —— 这是判强弱最硬的指标之一。 */
+let FUND={
+  "603232":[ 45.0,4.09, 3.01, 0], "600839":[396.9,3.56, 0.05, 0],
+  "600410":[301.5,2.84, 0.02, 4], "002226":[197.6,2.52, 0.18, 0],
+  "002268":[142.9,2.52, 0.93, 0], "000555":[115.0,2.51, 1.21, 0],
+  "000066":[457.1,2.49, 0.07, 1], "002298":[ 57.8,1.34, 0.27, 0],
+  "000521":[ 43.9,1.33, 0.84, 0], "002086":[ 77.6,1.30, 0.05, 4],
+  "001255":[ 19.7,1.23, 1.59, 0], "603838":[ 41.2,1.16,14.32, 0],
+  "000628":[106.6,1.06, 0.07, 2], "002042":[ 73.1,1.02, 0.19, 0],
+  "002026":[ 70.8,1.02, 0.08, 3], "300366":[ 41.8,0.92, 0.06, 0],
+  "600895":[486.6,0.63, 0.01, 4], "600198":[104.3,0.58, 0.08, 3],
+  "600171":[153.3,0.54, 0.07, 1], "000536":[109.7,0.53, 0.03, 2],
+  "002889":[ 38.5,0.37, 0.05, 2], "000417":[ 48.1,0.31, 0.07, 2],
+  "603038":[ 35.1,0.28, 0.09, 1], "600371":[ 38.9,0.27, 0.03, 1],
+  "600156":[ 35.8,0.23, 0.03, 4], "688489":[ 83.5,0.23, 0.02, 1],
+  "002855":[ 29.4,0.22, 0.11, 0], "688709":[ 56.0,0.20, 0.04, 6],
+  "688081":[ 26.0,0.19, 0.14, 2], "000545":[ 21.7,0.17, 0.07, 1],
+  "603169":[ 74.5,0.15, 0.03, 3], "002959":[ 53.8,0.15, 0.03, 1],
+  "605018":[ 61.4,0.13, 0.02, 8], "600571":[ 48.9,0.13, 0.02,10],
+  "688656":[ 77.2,0.12, 0.05, 1], "603919":[ 87.2,0.08, 0.02, 3],
+  "600120":[157.1,0.04, 0.00,12], "603377":[ 20.0,0.02, 0.00,16],
+  "600180":[  9.7,null,null,null]           /* *ST瑞茂：仅补到流通市值 */
+};
+/* 取资金面字段，缺失返回 null，调用方统一按「—」渲染 */
+function fund(code){ return FUND[code] || [null,null,null,null]; }
+
+/* 流通市值单元格：主值「市值亿」+ 副值「封成比」
+   —— 为什么要合成一格而不是加列：表头 5 列宽度已按原图定死（20/11/23/20/26），
+      加列会破坏还原度。而「市值大 + 封成比低」= 盘子重、封单薄，是最危险组合；
+      「市值小 + 封成比高」= 轻盘死封，最容易连板。并排放才看得出这个二维关系。
+   封成比着色分档（学界/实战通行阈值，非拍脑袋）：
+      >= 1.0  死封   → 亮青 #00FEFE（封单比当日成交还多，几乎不可能开板）
+      >= 0.3  强封   → 橙   #FEA400
+      >= 0.1  弱封   → 橙红 #FE7F50
+      <  0.1  虚封   → 灰   var(--txt3)（封单远小于成交，随时开板）
+      该源无值 → 「—」，不编造 */
+function fundCell(code,style){
+  const [mv, seal, ratio, opens] = fund(code);
+  if(mv==null) return td('—','f',style);        // 完全没数据：整格留空
+  let rc='var(--txt3)';
+  if(ratio!=null){
+    if(ratio>=1)      rc='#00FEFE';
+    else if(ratio>=0.3) rc='#FEA400';
+    else if(ratio>=0.1) rc='#FE7F50';
+  }
+  const sub = ratio==null ? '—' : (ratio>=1 ? ratio.toFixed(2)+'死封'
+                              : ratio>=0.1 ? ratio.toFixed(2)
+                              : '虚封');
+  /* 打开次数 >0 用红色叹号点出：封住又开 = 承接不足，比封成比更直接 */
+  const warn = opens>0 ? `<span style="color:#FE0000">·${opens}开</span>` : '';
+  return `<div class="td f" style="${style||''};display:flex;align-items:center;
+    justify-content:flex-end;gap:4px;overflow:hidden">
+    <span style="color:var(--txt)">${mv.toFixed(1)}亿</span>
+    <span style="color:${rc};font-size:12px">${sub}</span>${warn}</div>`;
+}
+
+/* 集合竞价强度池（全市场开盘金额 TOP20，tdx_screener("集合竞价") 12-04 快照）
+   [代码, 名称, 现价, 涨幅%, 开盘金额(亿)]
+   —— 开盘金额 = 集合竞价成交额，是隔夜资金意愿最直接的量化证据 */
+let AUC=[
+  ["000158","常山北明",24.19, 8.18,3.66],["688825","长鑫科技",39.30, 0.51,3.14],
+  ["300502","新易盛", 196.50,-8.24,2.30],["688027","国盾量子",435.50,5.43,2.12],
+  ["600410","华胜天成",27.50,10.00,1.89],["603986","兆易创新",231.89,-3.75,1.85],
+  ["300308","中际旭创",440.00,-9.12,1.75],["300570","太辰光", 134.42, 3.30,1.64],
+  ["002246","北化股份",24.59,-0.61,1.61],["600378","昊华科技",31.71,-9.97,1.57]
+];
+
+let D10=["11-23","11-24","11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04"];
+let DATES=["11-05","11-06","11-09","11-10","11-11","11-12","11-13","11-16","11-17","11-18",
+             "11-19","11-20","11-23","11-24","11-25","11-26","11-27","11-30","12-01","12-02","12-03","12-04"];
+
+/* 历史快照缓存（11-05..12-03，共 21 个交易日）。
+   这 21 天是原程序当时跑出来的日终记录，作为「已入库历史」保留；
+   第 22 个点（TODAY）不再读缓存，一律由当日实时快照现算 —— 见 buildP1Series()。
+   随着每天收盘跑一次快照，缓存逐日自动增长，历史曲线会自然变全。
+
+   【为什么只有 r/g/b 三条有历史】
+   原程序只把「涨停数 / 跌停数 / 短线情绪」三个值写进了日终记录。
+   其余 5 个指标（连板数量 / 连板高度 / 三板数量 / 炸板数量 / 连板占比）
+   当时没有写进这条日终序列。
+
+   【但是 —— 后 4 个指标的历史是可以从原程序另一个文件还原的，已还原】
+   原程序 `数据/市场梯队.json`（GBK）按日期存了每天的**连板股名单**，
+   每条带 `zt`（连板天数）与 `ltsz`（流通市值）。该文件正好覆盖
+   11-23 ~ 12-04 这 10 个交易日，于是 lb/sb/lhg 三个指标可以直接数出来：
+       lb  = 当日名单条数（名单本身只收 zt>=2 的股）
+       sb  = zt==3 的条数
+       lhg = max(zt)
+       lbr = lb / 当日涨停数 × 100（涨停数取 HIST.r）
+   交叉验证（12-04）：源文件 10 条 = 二板7 + 三板3，最大 zt=3；
+   与本文件 T0 快照「剔除 ST 后」逐字段完全一致（见下方 ST 口径说明）。
+   11-05 ~ 11-20 这 12 天源文件未覆盖，仍为 null —— 不插值、不猜。
+
+   【zb 炸板数量：确实无历史，保持 null】
+   `选股宝涨停.json` 也只存涨停名单，不含炸板池。炸板是「盘中封住又打开」
+   的过程状态，日终涨停名单里天然没有这条记录，除非当日实时抓取并落库。
+   故 zb 全线 null，图上只有当日一个点 —— 这是数据缺失，不是 0。
+
+   【ST 口径（重要，决定了曲线接头真假）】
+   源文件 `市场梯队.json` **剔除 ST**；而 T0 快照取自通达信筛选，**含 ST**
+   （12-04 有 *ST瑞茂 6板、ST东时 1板）。若直接把 T0 的含ST值接到剔ST历史上，
+   曲线会在末点从 3 假跳到 6 —— 那不是行情变化，是口径切换。
+   因此 calcSentiment() 提供两套口径：
+       all  = 含 ST（当日实时真实全貌，用于名单面板，*ST瑞茂 不能丢）
+       exST = 剔除 ST（与历史库、与上图表曲线一致，用于画图与诊断）
+   上图表与情绪诊断一律用 exST；右栏名单用 all。
+   ========================================================================== */
+let HIST={ r:[83,31,54,93,83,37,37,31,37,41,23,27,146,54,50,68,429,223,64,83,88],
+             g:[0,85,6,0,6,29,215,361,419,237,441,367,17,12,272,27,6,0,91,0,89],
+             b:[65,-4,-4,66,18,-28,-60,-47,-57,-24,-70,-40,79,-9,-7,15,88,75,-7,44,-17],
+             /* 以下 4 项已从 市场梯队.json 还原。
+                ⚠ 长度必须与 HIST.r 一样是 21（只到 12-03），**不含 12-04**：
+                   buildP1Series 的 tail() 会把当日实时值追加到历史末尾，
+                   若这里也写了 12-04，尾部就会重复一天、长度变 23（DATES 只有 22），
+                   末点数值会错位成两个相同点。11-23..12-03 共 9 个值 + 12 个 null = 21。 */
+             lb :[null,null,null,null,null,null,null,null,null,null,null,null,
+                  16,30,14,14,29,145,21,12,14],             /* 连板数量 */
+             lhg:[null,null,null,null,null,null,null,null,null,null,null,null,
+                  5,4,5,5,6,5,5,6,6],                       /* 连板高度（剔ST口径）*/
+             sb :[null,null,null,null,null,null,null,null,null,null,null,null,
+                  1,4,6,4,3,10,11,1,1],                     /* 三板数量 */
+             lbr:[null,null,null,null,null,null,null,null,null,null,null,null,
+                  11,56,28,21,7,65,33,14,16],               /* 连板占涨停比(%) */
+             /* 炸板数量：源文件无此记录，全线 null（缺失 ≠ 0） */
+             zb :null };
+
+/* ==========================================================================
+   指标计算 —— 所有派生指标只由 T0 快照推导，无任何硬编码结论
+   ========================================================================== */
+/* 短线情绪（我方口径 v1，非原软件口径，公式完全公开可复核）：
+     基础分 = (涨停数 - 跌停数) / (涨停数 + 跌停数) × 100   → 多空力量差
+     惩罚项 = 炸板率 × 20                                  → 封不住即扣分
+     炸板率 = 炸板数 / (涨停数 + 炸板数)
+     结果裁剪到 [-100, 100]，与原图 Y 轴量程一致
+   当日：(39-62)/101×100 = -22.8；炸板率 28/67 = 41.8% → 扣 8.4 → -31
+
+   【口径参数 exST】
+   false（默认）= 含 ST，反映当日真实全貌，右栏名单用这套，*ST瑞茂 不能丢；
+   true        = 剔除 ST，与历史库 市场梯队.json 口径一致，上图表与诊断用这套。
+   两套只在「涨停股集合」上有差别，跌停/炸板家数不区分 ST（源数据本就不分）。 */
+function isST(s){ return /ST/i.test(s[1]); }
+function calcSentiment(exST){
+  const all=T0.zt;
+  const zt=exST ? all.filter(s=>!isST(s)) : all;
+  const n=zt.length;
+  const byLB=k=>zt.filter(s=>s[3]===k).length;
+  const geLB=k=>zt.filter(s=>s[3]>=k).length;
+  /* 剔 ST 后涨停家数要跟着变，否则占比分母仍是含 ST 的数，会算低 */
+  const ztN = exST ? n : T0.ztTotal;
+  /* 分母保护：非交易日 / 数据未取到时三个 total 全为 0，
+     直接相除会得到 NaN 并沿调用链污染整条结论（NaN 会静默穿透到界面）。
+     故分母为 0 时按「无数据」返回 null，由调用方显式处理 —— 不返回 0，
+     因为 0 在这套指标里是合法值（真的 0 家涨停），必须与「无数据」区分。 */
+  const zbDen=ztN+T0.zbTotal;
+  const baseDen=ztN+T0.dtTotal;
+  const zbRate = zbDen ? T0.zbTotal/zbDen : null;
+  const base   = baseDen ? (ztN-T0.dtTotal)/baseDen*100 : null;
+  /* 连板成功率 = 昨日连板今日仍涨停 / 昨日连板总数
+     —— 精确口径需要「昨日连板名单」，当前数据源给不了，
+        故此处用**可解释的代理口径**并在界面标注「代理」：
+        连板股(≥2板)中「今日仍在涨停」的比例恒为 100%（样本本身就是涨停股），
+        因此改用「连板股占全部涨停股的比例」衡量梯队厚度，越高说明越靠接力。 */
+  const lbShare = ztN ? geLB(2)/ztN*100 : 0;
+  /* 空集保护：Math.max() 无参返回 -Infinity，会直接显示成「-Infinity 板」 */
+  const maxLb = n ? Math.max(...zt.map(s=>s[3])) : 0;
+  return {
+    ztN, dtN:T0.dtTotal, zbN:T0.zbTotal,                        // 涨停 / 跌停 / 炸板 家数
+    lbN:geLB(2),                                                // 连板数量（连板天数 ≥ 2）
+    maxLb,                                                      // 连板高度（最高连板天数）
+    lv2:byLB(2), lv3:byLB(3), lv4:byLB(4), lvHi:geLB(5),        // 梯队：二/三/四/更高
+    lbShare,                                                    // 连板占涨停比（梯队厚度）
+    zbRate, base,                                               // 可能为 null（无数据）
+    score: base==null ? 0 : Math.max(-100,Math.min(100,Math.round(base-zbRate*20))),
+    noData: baseDen===0,                                        // 当日无快照
+    stCount: all.length-n,                                      // 被剔除的 ST 家数
+    detail:n
+  };
+}
+
+/* ==========================================================================
+   日环比 —— 把「今天是多少」升级成「今天比昨天好了还是坏了」
+   ==========================================================================
+   为什么必须做：只看当日孤立快照是这套指标最大的逻辑漏洞。
+   例：12-04 剔 ST 后最高板 3 板、连板 10 家。这个状态本身是中性的，
+   但 12-03 最高 6 板 → 12-04 剩 3 板，等于最高标被砍掉一半，
+   是明确的「空间塌陷」；反之若从 1 板升到 3 板就是「空间打开」。
+   同一个数字，方向相反时操作结论完全相反 —— 所以必须做差。
+
+   【数据来源与边界】
+   历史值一律取自 HIST（11-23 起为 市场梯队.json 真实值，之前为 null）。
+   末点（当日）取 calcSentiment(exST) 的实时值，与曲线同一口径。
+   null 一律不参与比较 —— 缺失不等于 0，用 0 兜底会凭空造出「从 6 跌到 0」
+   这种从未发生的塌陷信号。任一端为 null 时该指标标 na，不推断。
+
+   【单位约定】
+   差值保留原始单位（家 / 板 / 百分点pp），不换算成百分比 ——
+   「连板家数 +3」比「+30%」更贴近实际盘面增减，分母小时百分比会失真。 */
+function trend(){
+  const S=calcSentiment(true);                       // 与曲线同口径（剔ST）
+  const L=DATES.length;
+  /* ⚠ HIST 的长度是 L-1（21），不是 L（22）：
+     buildP1Series 的 tail() 会把当日实时值追加到历史末尾，
+     所以 HIST 里存的是「昨日及以前」，末位即昨日。
+     早期写成 length===L 做校验，历史数组全部被判非法、5 项一律 na，
+     日环比恒返回「无法比较」—— 是校验式写错，不是数据缺失。 */
+  const okArr=a => Array.isArray(a) && a.length>=L-1;
+  const at  =a => okArr(a) ? a[a.length-1] : null;   // 昨日（历史末位）
+  const prev=a => okArr(a) && a.length>=2 ? a[a.length-2] : null;  // 前日
+  const yR = at(HIST.r),  yLb = at(HIST.lb), yHg = at(HIST.lhg),
+        ySb = at(HIST.sb), yLbr= at(HIST.lbr);
+  const yDate = DATES[L-2];
+
+  /* 差值构造器：任一端缺失 → null（不是 0） */
+  const d=(now,prevV)=> (now==null || prevV==null) ? null : now-prevV;
+
+  const items=[];
+  const push=(name,now,prevV,unit,goodUp)=>{
+    const dv=d(now,prevV);
+    items.push({name, now, prev:prevV, dv, unit, goodUp,
+                na: dv==null});
+  };
+  /* goodUp=true 表示「数值上升是好事」（连板家数、最高板、连板占比）
+     goodUp=false 表示「数值上升是坏事」（炸板率） */
+  push('涨停家数', S.ztN,     yR,   '家', true);
+  push('连板家数', S.lbN,     yLb,  '家', true);
+  push('最高连板', S.maxLb,   yHg,  '板', true);
+  push('三板家数', S.lv3,     ySb,  '家', true);
+  push('连板占比', S.lbShare, yLbr, 'pp', true);
+
+  /* 总体方向：只看有值的项，按重要度加权
+     最高连板权重 3（空间）> 连板家数 2（厚度）> 涨停家数 2 > 三板 1 > 占比 1
+     理由：接力交易亏钱主要来自「空间被压 + 无梯队」，涨停家数再多，
+           全是一日游首板也无法参与。
+
+     ⚠ 「连板占比」不能直接算差值后当成独立信号：
+        它是 连板家数/涨停家数 的比值，分母塌缩时会**自动上升**。
+        12-04 涨停 88→37（腰斩）、连板 14→10（减少），
+        占比却从 16% 升到 27% —— 这是纯数学假信号，不是接力变强。
+        故占比只在「涨停家数未塌缩（降幅<30%）」时才计入方向，
+        否则标注为「分母失真」并剔除，避免把恶化读成改善。 */
+  const ztDrop = (yR && S.ztN!=null) ? (yR-S.ztN)/yR : 0;
+  const lbrTrust = ztDrop < 0.30;
+  const W={'最高连板':3,'连板家数':2,'涨停家数':2,'三板家数':1,'连板占比':1};
+  let sum=0, wsum=0, up=0, down=0;
+  items.forEach(it=>{
+    if(it.na || it.dv===0) return;
+    if(it.name==='连板占比' && !lbrTrust){
+      it.note='分母失真（涨停家数腰斩，占比被动上升），不计入方向';
+      return;
+    }
+    const w=W[it.name]||1;
+    const sign=(it.goodUp?1:-1)*(it.dv>0?1:-1);
+    sum += sign*w; wsum += w;
+    if(sign>0) up++; else down++;
+  });
+  let dir, dirNote;
+  if(wsum===0){
+    dir='持平'; dirNote='昨日无同口径数据，无法比较';
+  }else{
+    const net=sum/wsum;                     // -1 ~ 1
+    if(net>=0.34){ dir='改善'; }
+    else if(net<=-0.34){ dir='恶化'; }
+    else { dir='持平'; }
+    /* 方向与明细冲突时如实说明：例如最高板 +1 但连板家数 -5，
+       加权后可能判「持平」，但内部是「空间打开、厚度萎缩」，必须点出来 */
+    if(up>0 && down>0){
+      dirNote=`${up}项改善 / ${down}项恶化，方向不一致`;
+    }else if(up>0){
+      dirNote=`${up}项一致改善`;
+    }else if(down>0){
+      dirNote=`${down}项一致恶化`;
+    }else{
+      dirNote='各项无变化';
+    }
+  }
+
+  /* 关键异动：单独挑出幅度最大的三项，供界面直接展示，
+     不让用户自己去对比 5 行数字。
+     ⚠ 必须排除已在方向判定中被剔除的失真项（分母塌缩导致的占比上升），
+        否则会出现「结论说恶化、异动却高亮 +11pp 改善」的自我矛盾。 */
+  const moved=items.filter(it=>!it.na && it.dv!==0 && !it.note)
+                   .sort((a,b)=>Math.abs(b.dv)-Math.abs(a.dv)).slice(0,3);
+
+  /* 幅度最大的异动用一句话说清「坏在哪」：接力交易最怕的是空间塌缩 */
+  const hg = items.find(it=>it.name==='最高连板');
+  let warn='';
+  if(hg && !hg.na){
+    if(hg.dv<=-2) warn=`最高板从${hg.prev}板砸到${hg.now}板，空间塌陷，高标全线承压`;
+    else if(hg.dv>=2) warn=`最高板从${hg.prev}板开到${hg.now}板，空间打开，可关注新晋高标`;
+  }
+  if(!warn){
+    const zt=items.find(it=>it.name==='涨停家数');
+    if(zt && !zt.na && zt.dv<=-30) warn=`涨停家数单日减少${Math.abs(zt.dv)}家，赚钱效应快速收缩`;
+  }
+
+  return {prevDate:yDate, items, dir, dirNote, key:moved, warn,
+          lbrTrust,
+          /* 一句话摘要 */
+          brief: `${yDate}→当日：${dir}（${dirNote}）`};
+}
+
+/* ==========================================================================
+   情绪诊断 —— 把 calcSentiment() 的 9 个指标压成一句可操作结论
+   ==========================================================================
+   为什么需要这一层：上面 9 个数字单独看都「有值」，但没有任何一个能直接回答
+   「今天该不该接力」。散户看盘的真实决策只有三个：
+       ① 现在是什么环境（能不能做）  ② 主要风险在哪（做什么会亏）
+       ③ 该用什么仓位（做多重）
+   本函数就是把这 9 个指标映射到这三个答案上，规则全部显式写死、可复核。
+
+   【为什么用「等级 + 矛盾 + 建议」三段式而不是一个综合分】
+   单一综合分（如 score=-31）信息量极低：-31 和 -35 对应完全不同的盘面
+   （一个是炸板率高、一个是跌停多），但分数几乎一样。所以 score 只作辅助，
+   主结论由「量化规则命中哪一档」决定，并强制给出命中理由，便于用户反驳。
+
+   【阈值来源】没有官方口径，以下阈值是按 A 股涨停板生态的经验分档，
+   并刻意取「整数边界」便于记忆和复核；每条都写明判定依据，用户可自行调整：
+     炸板率    < 15% 封板扎实 / 15~30% 正常 / 30~45% 偏弱 / > 45% 承接崩塌
+     连板占比  < 20% 无梯队（一日游多） / 20~35% 正常 / > 35% 接力氛围浓
+     涨停/跌停 < 1  空头占优 / 1~2 弱平衡 / > 2 多头占优
+     连板高度  <= 2 无龙头（空间未打开） / 3~4 有龙头 / >= 5 空间打开
+     梯队断层  存在「某档 >0、其上一档 =0」即为断层，缺口位置 = 该档进下一档
+   ========================================================================== */
+function diagnose(){
+  /* exST=true：诊断要给出「明日接力」建议，必须与历史曲线同口径，
+     否则会拿 6 板（含 *ST瑞茂）的梯队结论去指导一个按剔ST画的盘面。 */
+  const s=calcSentiment(true);
+  const r=[];                                    // 命中的规则条目，用于回溯
+
+  /* ---------- ⓿ 无数据短路 ----------
+     非交易日 / 快照未取到时，下面的所有比率都是 null，任何比较都会静默得到 false，
+     从而把盘面误判成「分歧」这种看起来正常的结论。必须先拦掉，明确说「无数据」，
+     不能用默认档位冒充一个结论 —— 那比报错更危险。 */
+  if(s.noData){
+    return {level:'无数据', levelNote:'当日无快照，无法给出判断',
+      conflict:'—', ladderNote:'—', capPct:0, capNote:['无数据'],
+      rules:['当日涨停/跌停家数均为 0，判定为未取到快照而非真实冰点'],
+      brief:'无数据｜请先取当日快照｜仓位 0%'};
+  }
+
+  /* ---------- ① 环境等级 ----------
+     用「封板质量 + 赚钱效应方向」两个维度定位，不用单一分数。
+     优先级从坏到好依次判定，先命中先定级 —— 因为极差项不该被好项平均掉：
+     跌停多于涨停的日子，即便炸板率低也是亏钱效应，不能评为「修复」。 */
+  const ratio = s.dtN>0 ? s.ztN/s.dtN : (s.ztN>0?99:1);   // 涨跌停比，无跌停时给 99
+  /* zbRate 此时必不为 null（noData 已在上面短路），但 baseDen>0 而 zbDen=0 时
+     zbRate 会是 0（无炸板），这是合法值，不能当缺失处理 */
+  const zbRate = s.zbRate==null ? 0 : s.zbRate;
+  let level, levelNote;
+  if(zbRate>=0.45 || ratio<0.5){
+    level='冰点'; levelNote='封板大面积失败或跌停远多于涨停，接力必亏';
+  }else if(zbRate>=0.30 || ratio<1){
+    level='退潮'; levelNote='封板质量差于常态，赚钱效应转负';
+  }else if(s.ztN>=80 && zbRate<0.20 && ratio>=2){
+    level='亢奋'; levelNote='涨停家数与封板质量同步走高，情绪处于高位';
+  }else if(zbRate<0.20 && ratio>=1.5){
+    level='修复'; levelNote='封板扎实且多头占优，情绪在回暖';
+  }else{
+    level='分歧'; levelNote='多空力量接近，方向未定';
+  }
+  r.push(`等级=${level}（炸板率${(zbRate*100).toFixed(1)}% / 涨跌停比${ratio===99?'无跌停':ratio.toFixed(2)}）`);
+
+  /* ---------- ② 核心矛盾 ----------
+     用「承接意愿 vs 接力意愿」这对矛盾解释盘面：
+       炸板率   高 → 承接意愿弱（封住了也守不住）
+       连板占比 低 → 接力意愿弱（没人愿意为明天的溢价买单）
+     两者同时差 = 双重压制，是最危险组合；一好一坏则是结构性分歧。 */
+  const weakSeal = zbRate>=0.30;                 // 承接差
+  const weakRelay= s.lbShare<20;                 // 接力差
+  const zbTxt=(zbRate*100).toFixed(1)+'%';
+  let conflict;
+  /* 0 涨停的日子必须单独说：此时炸板率恒为 0（分母无涨停），
+     按常规分支会输出「封板质量尚可」，与「一只都没封住」的事实完全相反。 */
+  if(s.ztN===0){
+    conflict = s.dtN>0
+      ? `全面失守：涨停 0 家、跌停 ${s.dtN} 家，无任何封板与接力样本`
+      : `无涨停亦无跌停，全市场无封板样本`;
+  }else if(weakSeal && weakRelay){
+    conflict=`双重压制：炸板率${zbTxt}说明封住也守不住，`+
+             `连板仅占涨停${s.lbShare.toFixed(1)}%说明没人愿意接力`;
+  }else if(weakSeal){
+    conflict=`承接偏弱但接力仍在：炸板率${zbTxt}偏高，`+
+             `但连板占比${s.lbShare.toFixed(1)}%尚可，属换手接力而非死封`;
+  }else if(weakRelay){
+    conflict=`接力断层：封板质量尚可（炸板率${zbTxt}），`+
+             `但连板仅占${s.lbShare.toFixed(1)}%，涨停多为一日游`;
+  }else{
+    conflict=`承接与接力同步健康：炸板率${zbTxt}、`+
+             `连板占比${s.lbShare.toFixed(1)}%`;
+  }
+  r.push(conflict);
+
+  /* ---------- ③ 梯队断层 ----------
+     这是接力交易最直接的亏损来源。判定不能只看「四板是否为 0」：
+     若当日是 6板1家 / 四板0家 / 三板3家，四板虽为 0 但「更高」不为 0，
+     旧条件 (lv4===0 && lvHi===0) 会漏判成「梯队连续」，实际断层在 3→4。
+     正确做法是找**最低的那个缺口**：从 2 板往上扫，第一个「本档有、上一档为 0」
+     的位置就是断层点 —— 那才是明日接力失败风险最集中的位置。 */
+  const cnt=k=> k>=5 ? s.lvHi : (k===4?s.lv4 : k===3?s.lv3 : k===2?s.lv2 : 0);
+  let gapAt=0;                                   // 0 = 无断层
+  /* 扫描区间是 k = 2 .. maxLb-1，**不含 maxLb 本身**。
+     因为「最高板的上一档为 0」是恒真的定义性事实（今天的梯队里不可能有明天的板），
+     若扫到 maxLb，任何一天都会被判成「断层」，这个指标就失去区分度。
+     只有 maxLb 之下的缺口才是真缺口 —— 说明有承接层却接不上更高层。 */
+  for(let k=2;k<s.maxLb;k++){
+    if(cnt(k)>0 && cnt(k+1)===0){ gapAt=k; break; }   // 取最低缺口，不取最高
+  }
+  /* 梯队明细：只列真实存在的档位，不硬写「四板X家」——
+     否则 3 板行情会显示「3板1家、四板0家、三板1家」这种自相矛盾的句子。 */
+  const tiers=[];
+  if(s.lv2) tiers.push(`二板${s.lv2}家`);
+  if(s.lv3) tiers.push(`三板${s.lv3}家`);
+  if(s.lv4) tiers.push(`四板${s.lv4}家`);
+  if(s.lvHi) tiers.push(`五板以上${s.lvHi}家`);
+  let ladderNote;
+  if(s.maxLb<=1){
+    ladderNote=`无连板：全部为首板，无接力样本`;
+  }else if(s.maxLb<=2){
+    ladderNote=`空间未打开：最高仅${s.maxLb}板，无标的可接力`;
+  }else if(gapAt>0){
+    ladderNote=`梯队断在${gapAt}进${gapAt+1}：${gapAt}板有${cnt(gapAt)}家、`+
+               `${gapAt+1}板为 0 家，${gapAt}板股明日即最高标，失败无容错`;
+  }else{
+    /* 「无缺口」不等于「可以放心接力」。剔 ST 后最高只到 3 板时，
+       缺口在 maxLb 之上而非之下 —— 循环按设计扫不到，但明日 3 进 4
+       依然是全市场最高标、上面没有任何更强的标的做参照，风险性质与断层相同。
+       所以这里必须把「最高板本身的空间位置」说出来，而不是只报一句「无缺口」。 */
+    ladderNote=`梯队无下方缺口（最高${s.maxLb}板，${tiers.join('、')}），`+
+               `${s.maxLb}板股明日即最高标，向上无参照`;
+  }
+  r.push(ladderNote);
+
+  /* ---------- ④ 仓位建议 ----------
+     等级 → 仓位上限，再按断层情况下调。仓位是唯一真正可执行的输出，
+     所以给区间而不是给「建议谨慎」这种无法执行的空话。 */
+  const capByLevel={'冰点':0.1,'退潮':0.3,'分歧':0.5,'修复':0.7,'亢奋':0.7};
+  let cap=capByLevel[level];
+  let capNote=[];
+  if(level==='亢奋'){ capNote.push('高位不加仓'); }
+  /* 跌停多于涨停先压到 2 成，再让断层继续往下压 ——
+     顺序很关键：先按「赚钱效应方向」定基准，再按「梯队结构」打折。
+     若反过来，断层先把仓位压到 0.2，跌停条款再压一次也是 0.2，
+     两条 note 都写「压至 2 成」，用户会以为重复计数了两次。 */
+  if(s.dtN>s.ztN){
+    cap=Math.min(cap,0.2);
+    capNote.push(`跌停${s.dtN}家 > 涨停${s.ztN}家，赚钱效应为负，仓位上限 2 成`);
+  }
+  /* 断层压制：与 ③ 用同一个 gapAt 判据，避免「诊断说断层了、仓位却没压」的自相矛盾。
+     断层越靠下（缺口越低）压制越狠 —— 断在 2→3 等于全市场最高只到 2 板，
+     比断在 5→6 危险得多，因为可参与的低位标的全部无溢价空间。 */
+  if(gapAt>0){
+    const hard = gapAt<=3 ? 0.2 : 0.3;
+    if(cap>hard){
+      cap=hard;
+      /* cap 是 0~1 的小数（0.2 = 两成仓），乘 10 才是「成」。
+         曾误用 Math.round(hard*100) → 显示「压至 20 成」，单位错了一个数量级。 */
+      capNote.push(`断层${gapAt}进${gapAt+1}，上限压至 ${Math.round(hard*10)} 成`);
+    }
+    else capNote.push(`断层${gapAt}进${gapAt+1}（已在仓位上限内）`);
+  }
+  const capPct=Math.round(cap*100);
+
+  return {
+    level, levelNote, conflict, ladderNote, capPct, capNote, rules:r, gapAt,
+    /* 单行摘要：给界面一行展示用，顺序按「环境 → 矛盾 → 仓位」 */
+    brief:`${level}｜${conflict.split('：')[0]}｜仓位≤${capPct}%`
+  };
+}
+/* 题材聚合：把每只涨停股的「涨停原因」按 . 拆开，统计每个题材的涨停家数，
+   按家数降序 —— 这就是 P2 矩阵单元格「题材名[成分股数]」的真实来源 */
+function themeRank(){
+  const m=new Map();
+  for(const s of T0.zt) for(const t of s[6].split('.')){
+    if(!t) continue;
+    m.set(t,(m.get(t)||0)+1);
+  }
+  return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+}
+/* 梯队名单：board=2/3/4 精确板数；board>=5 归入「更高」。
+   排序：连板天数降序 → 首封时间升序（越早封板越强）→ 封单额降序 */
+function ladder(board){
+  const pick = board>=5 ? T0.zt.filter(s=>s[3]>=5) : T0.zt.filter(s=>s[3]===board);
+  return pick.slice().sort((a,b)=> b[3]-a[3] || a[5].localeCompare(b[5]));
+}
+/* 晋级失败池：今日炸板（封住又打开）的个股，按打开次数降序 ——
+   打开次数越多说明抛压越重、承接越弱，是「晋级失败」的直接证据 */
+function failPool(){
+  return T0.zb.slice().sort((a,b)=>b[3]-a[3]);
+}
+/* 上图表 8 条序列的取值器。
+   null 表示「该日无此数据」，绘图端会跳过这段（不画线、不画点、不挂标签），
+   而不是填 0 —— 0 在涨跌停家数语境里是个歧义值（真的 0 家 vs 数据缺失）。 */
+function buildP1Series(){
+  /* exST=true：曲线必须与历史库同口径（剔除 ST），否则末点会从 3 假跳到 6 */
+  const s=calcSentiment(true);
+  /* 补位：历史长度 21，尾部追加当日值，得到与 DATES(22) 等长的数组；
+     若历史本身是 null（该指标未落库），则整体返回 null 交给绘图端处理。 */
+  const tail=(hist,v)=>{
+    if(hist===null) return DATES.map((_,i)=> i===DATES.length-1 ? v : null);
+    return hist.concat(v);
+  };
+  return {
+    /* 三条有完整历史的主序列 */
+    r  : tail(HIST.r,  T0.ztTotal),               // 涨停数量
+    g  : tail(HIST.g,  T0.dtTotal),               // 跌停数量
+    b  : tail(HIST.b,  s.score),                  // 短线情绪
+    /* 五个当日可算、但历史未落库的派生指标 */
+    lb : tail(HIST.lb,  s.lbN),                   // 连板数量
+    lhg: tail(HIST.lhg, s.maxLb),                 // 连板高度
+    sb : tail(HIST.sb,  s.lv3),                   // 三板数量
+    zb : tail(HIST.zb,  T0.zbTotal),              // 炸板数量
+    lbr: tail(HIST.lbr, Math.round(s.lbShare))    // 连板占涨停比(%)
+  };
+}
+
+/* ==========================================================================
+   表格渲染 —— 全部来自 T0 真实快照
+   ========================================================================== */
+/* 行容器：与表头 .h 的百分比宽度对齐（股票20 连板11 涨停原因23 涨停时间20 流通市值26）
+   颜色约定：涨幅正=红(#FF3B3B)、负=绿(#00C853)、一字板高亮=--txt2 */
+function rowHTML(cells,style){
+  return `<div class="tr" ${style||''}>`+cells.join('')+`</div>`;
+}
+function td(txt,cls,style){
+  return `<div class="td ${cls||''}" style="${style||''}">${txt}</div>`;
+}
+
+/* 右栏上表：「二板/三板/四板/更高」梯队名单 */
+function renderLadder(board){
+  const el=document.getElementById('rtTop'); if(!el) return;
+  const list=ladder(board);
+  if(!list.length){
+    el.innerHTML=`<div class="td" style="width:100%;color:var(--txt3);align-items:center;
+      justify-content:center;display:flex;height:100%">当日无 ${board>=5?'5板及以上':board+'板'} 个股</div>`;
+    return;
+  }
+  el.innerHTML=list.map(s=>{
+    /* s = [代码,名称,涨幅,连板天数,几天几板,首封时间,涨停原因,板型] */
+    const up=s[2]>=0;
+    return rowHTML([
+      td(s[1],'nm',  'width:20%'),
+      td(s[4],'lb',  'width:11%'),
+      td(s[6].split('.').slice(0,2).join('·'),'rs','width:23%'),
+      td(s[5].slice(0,5),'tm','width:20%'),
+      fundCell(s[0], 'width:26%')
+    ]);
+  }).join('');
+  /* 徽章数字跟着真实名单长度走。
+     这里必须用**含 ST** 口径（不传参 = false）：右栏名单本身就包含 *ST瑞茂，
+     若徽章用剔ST口径（更高=0）而名单里明明躺着 6 板的 *ST瑞茂，
+     就会出现「点『更高』标签、名单有 1 只、徽章却写 0」的矛盾。 */
+  const badges=document.querySelectorAll('.bdg');
+  const S=calcSentiment(false);
+  [S.lv2,S.lv3,S.lv4,S.lvHi].forEach((v,i)=>{ if(badges[i]) badges[i].textContent=v; });
+}
+
+/* 右栏下表：「晋级失败 / 集合竞价」池 */
+/* 两个模式的数据口径完全不同，必须分开取数：
+   - fail  → T0.zb 炸板池（封住又打开=承接不足），按「打开次数」降序，
+             打开越多说明抛压越重，是晋级失败最直接的证据；
+   - auction → AUC 全市场开盘金额榜（隔夜资金意愿），已按开盘金额降序。
+     旧实现拿「涨停股按首封时间排序」冒充竞价强度，是把两件事混为一谈：
+     首封时间早只说明封板快，不代表隔夜资金愿意在竞价挂单。已换成真数据。 */
+function renderFail(mode){
+  const el=document.getElementById('rtBot'); if(!el) return;
+  if(mode==='auction'){
+    /* AUC = [代码,名称,现价,涨幅%,开盘金额(亿)] */
+    el.innerHTML=AUC.map((s,i)=>{
+      const up=s[3]>=0;
+      return rowHTML([
+        td(i+1,'no','width:11%'),
+        td(s[1],'nm','width:20%'),
+        /* 开盘金额取代「连板」列：这才是竞价强度的量纲 */
+        td(s[4].toFixed(2)+'亿','lb','width:21%'),
+        /* 竞价方向：高开=抢，低开=躲；同时给出涨幅百分比 */
+        td(`<span style="color:${up?'var(--c-red)':'var(--c-green)'}">${up?'+':''}${s[3].toFixed(2)}%</span>`,
+           'rs','width:35%'),
+        td(s[0],'cd f','width:13%')
+      ]);
+    }).join('');
+    const g=document.getElementById('failCnt');
+    if(g) g.textContent=`${TODAY.slice(5)} 集合竞价金额 TOP${AUC.length}（隔夜资金意愿）`;
+    return;
+  }
+  const pool=failPool().slice(0,10);
+  el.innerHTML=pool.map((s,i)=>{
+    /* [代码,名称,涨幅,打开次数,首封时间] */
+    const up=s[2]>=0;
+    return rowHTML([
+      td(i+1,'no','width:11%'),
+      td(s[1],'nm','width:20%'),
+      /* 第 3 列给「涨幅」而不是重复打开次数：
+         炸板池的代码大多不在涨停名单里，FUND 没有它们的封成比，
+         若这一列还回退成打开次数，就与第 4 列完全重复（曾出现「15次 | 15次开板」）。
+         改用涨幅更有判读价值：炸板后仍红盘=有承接，翻绿=抛压彻底压制。 */
+      td(`<span style="color:${up?'var(--c-red)':'var(--c-green)'}">${up?'+':''}${s[2].toFixed(2)}%</span>`,
+         'lb','width:21%'),
+      td(s[3]+'次开板','rs','width:35%'),
+      td(s[0],'cd f','width:13%')
+    ]);
+  }).join('');
+  /* 绿色计数文字同步 */
+  const g=document.getElementById('failCnt');
+  if(g) g.textContent=`${TODAY.slice(5)} 昨日二板晋级失败的股票(${pool.length})`;
+}
+/* --- P1 图表真实曲线：数值由两种独立测量交叉校验后取中 ---
+     [1] 折线外推法：数据点间距 37~38px、标签宽仅 5~17px 且水平居中，
+         故 [cx+11,cx+18] 与 [cx-18,cx-11] 区间无标签遮挡（只有折线），
+         两点线性外推至 cx 即得顶点 y（左右各一个独立估计，一致则取均值）
+     [2] 标签块法：数值标签字高恒为 8px，用「连续 8 行、每行像素跨度≥4」
+         机械定位标签字顶 ytop，再由实测悬距黄金规律 ytop = apex-14 反推顶点
+     两法相差 ≤3px 时取均值（avg），否则以外推值为准（line）
+     红色 22/22、蓝色 22/22 全部 avg；绿色 15/15 检出点全部 avg
+    ---
+    上图表：红 #FE0000 = 涨停数量，绿 #007F00 = 连板数量
+            Y 刻度 429/357/286/214/143/71/0，刻度线 y=131..352（跨度 221px）
+    下图表：蓝 #00BEFE + 黄 #FEFF00（恒为 0，只挂「0」标签不画线）
+            Y 刻度 100/66/33/0/-33/-66/-100，刻度线 y=415..654（跨度 239px）
+            零轴 #A5CE26 y=534 */
+/* 数值来源：白心法（最权威）——原程序在每个数据点画「5x5 硬边方块 + 1x1 纯白中心」，
+   白心坐标即顶点像素 y 的真值，再由轴刻度公式换算为数值：
+     上图表 v = 429 x (1 - (y-131)/221)
+     下图表 v = 100 - 200 x (y-415)/239
+   红 20/22、绿 22/22、蓝 21/22 检出白心，残差全部 <=0.5，
+   即整数化误差上界 0.5，远优于外推法的 +-5。
+   3 个缺失点由标签法补齐（标签字顶 ytop + 14 = apex）：
+     红 idx9 被绿线贯穿、红 idx20 标签与标记重叠、蓝 idx2 标记压在刻度短线区 */
+const P1R=[], P1G=[], P1B=[];
+
+/* 情绪诊断结论区渲染 —— 把 diagnose() 的结论落到工具栏。
+   为什么单独成函数而不写进 renderP1：renderP1 会被 resize / 勾选图例反复调用，
+   但 chart 重绘与结论重算的触发条件不同（结论只依赖 T0 快照，不依赖画布尺寸），
+   分开后 resize 时不会连带重写 DOM 造成闪烁。 */
+function renderDiag(){
+  const bar=document.getElementById('dxBar');
+  const lv=document.getElementById('dxLv');
+  const txt=document.getElementById('dxTxt');
+  const rules=document.getElementById('dxRules');
+  const capEl=document.getElementById('dxCap');
+  if(!bar||!lv||!txt) return;
+  const d=diagnose();
+
+  /* 等级色：只用「红=强/绿=弱」这一层语义，与涨跌色系一致，不引入新色板。
+     冰点/退潮用绿（对应亏钱效应），修复/亢奋用红（赚钱效应），分歧用橙（中性偏警示）。
+     正文只给 brief，完整依据放进浮层 —— 一行放不下三条理由，硬塞会截断成省略号。 */
+  const CLR={'冰点':'#00C853','退潮':'#00C853','分歧':'#FEA400',
+             '修复':'#FE0000','亢奋':'#FE0000','无数据':'#8E8EAB'};
+  lv.textContent=d.level;
+  lv.style.color=CLR[d.level]||'var(--txt)';
+  txt.textContent=d.conflict.split('：')[0] + '｜仓位≤' + d.capPct + '%';
+
+  if(rules){
+    rules.innerHTML=d.rules.map((x,i)=>
+      `<div style="display:flex;gap:6px"><span style="color:var(--txt3);flex:0 0 auto">`+
+      `${i+1}.</span><span>${x}</span></div>`).join('');
+  }
+  if(capEl){
+    capEl.textContent='仓位：'+(d.capPct?`≤${d.capPct}%（${d.capNote.join('；')}）`:'0%（不参与）');
+  }
+  /* 点击条 → 切换浮层；点击浮层本身关闭。
+     幂等绑定：bar.onclick 直接覆盖而不是 addEventListener，
+     否则 renderDiag 每被调用一次就多挂一个监听，点一下会开合多次。 */
+  const pop=document.getElementById('dxPop');
+  if(pop){
+    bar.onclick=e=>{
+      e.stopPropagation();
+      pop.style.display = pop.style.display==='none' ? 'block' : 'none';
+    };
+    pop.onclick=()=>{ pop.style.display='none'; };
+  }
+}
+function renderP1(){
+  /* 序列与量程改为数据驱动：
+     - 三条序列由 buildP1Series() 生成（21 天缓存 + 当日实时值）
+     - Y 轴上限只由「主序列」（涨停数量）决定，这正好解释了原图为何
+       绿色峰值 441 会冲出轴顶 429 —— 轴是按第一条序列定的，不是按全量。
+       历史缓存里红序列最大值就是 429，故本次仍然渲染出与原图一致的轴。 */
+  const S=buildP1Series();
+  const t1=document.getElementById('c1'), t2=document.getElementById('c2');
+  if(!t1||!t2) return;
+
+  /* 图例勾选态 → 序列开关。原程序 7 个复选框各自独立，
+     这里让它们真正生效：勾上才画线，取消即移除。 */
+  const on=n=>{const e=document.querySelector(`.chk[data-k="${n}"]`);return e?e.classList.contains('on'):false};
+  const series1=[];
+  /* 7 个图例项 → 7 条序列，颜色严格取自 CSS 变量，与复选框文字同色，
+     这样「图例色 = 曲线色」不靠猜，改一处即可全改：
+       1 连板成功率 --c-fuchsia #FE00FE   (代理口径：连板股/涨停股)
+       2 涨停数量   --c-red     #FE0000
+       3 三板数量   --c-salmon  #FE7F50
+       4 炸板数量   --c-purple  #9270DA
+       5 连板数量   --c-cyan    #00FEFE
+       6 连板高度   --c-orange  #FEA400
+       7 跌停数量   --c-green   #007F00
+     注意：除涨停/跌停/短线情绪外的 4 项历史未落库，
+     故图上只有当日一个孤点（不连线），见 buildP1Series 的 tail() 说明。 */
+  const LEG={lbr:'#FE00FE', zt:'#FE0000', sb:'#FE7F50', zb:'#9270DA',
+             lb:'#00FEFE', lhg:'#FEA400', dt:'#007F00'};
+  if(on('zt'))  series1.push({color:LEG.zt, data:S.r,  valLabel:true});
+  if(on('dt'))  series1.push({color:LEG.dt, data:S.g,  valLabel:true});
+  if(on('lbr')) series1.push({color:LEG.lbr,data:S.lbr,valLabel:true});
+  if(on('sb'))  series1.push({color:LEG.sb, data:S.sb, valLabel:true});
+  if(on('zb'))  series1.push({color:LEG.zb, data:S.zb, valLabel:true});
+  if(on('lb'))  series1.push({color:LEG.lb, data:S.lb, valLabel:true});
+  if(on('lhg')) series1.push({color:LEG.lhg,data:S.lhg,valLabel:true});
+
+  /* Y 轴量程：
+     原程序（以及原图）的轴顶恒由「涨停数量」决定 = 429，所以绿色峰值 441
+     会冲出轴顶一格 —— 这是原程序的真实行为，不是渲染错误，复刻必须保留。
+     故规则是：勾了涨停数量 → 轴顶就用涨停数量峰值（默认态还原原图）；
+              没勾 → 才按当前显示序列自适应，否则单看某条小量纲曲线
+              （如连板成功率 28）会被 429 的轴压成贴地直线，什么形态都看不出。
+     null 必须先过滤再取 max —— Math.max 会把 null 当 0。 */
+  const peak=arr=>{let m=-Infinity;arr.forEach(v=>{if(v!=null&&isFinite(v)&&v>m)m=v;});return m;};
+  let yMax;
+  if(on('zt')) yMax=Math.max(1,peak(S.r));
+  else {
+    const flat=[];
+    series1.forEach(sr=>sr.data.forEach(v=>{if(v!=null&&isFinite(v))flat.push(v);}));
+    yMax=Math.max(1,...(flat.length?flat:[1]));
+  }
+  lineChart(t1,{min:0,max:yMax,
+    yticks:ytickScale(yMax),labels:DATES,
+    padL:32,padR:8,plotTop:17,axisY:238,xOver:5,xEnd:4,
+    dataX0:50,dataX1:843,tickRX:25,tickColor:'#C0C0C1',labelDX:1,
+    series:series1});
+
+  const series2=[];
+  if(on('xq')) series2.push({color:'#00BEFE',data:S.b,valLabel:true});
+  series2.push({color:'#FEFF00',data:DATES.map(()=>0),labelOnly:true,tag:true,marker:'circle'});
+  lineChart(t2,{min:-100,max:100,
+    yticks:[100,66,33,0,-33,-66,-100],labels:DATES,
+    padL:38,padR:4,plotTop:5,axisY:244,xOver:5,xEnd:4,
+    dataX0:57,dataX1:843,tickRX:31,tickColor:'#C0C0C1',labelDX:1,
+    zeroLine:{color:'#A5CE26',y:124,x0:60,x1:840},
+    series:series2});
+
+  /* 结论区与图表一起刷新：两者同源于 T0 快照，
+     分开调用容易出现「曲线已更新、结论还是上一版」的不一致。 */
+  renderDiag();
+}
+/* Y 轴刻度：轴顶 = 数据最大值，向下 6 等分，取整用 floor。
+   —— 这不是随手写的算法，是从原图反解出来的：
+      原图刻度 429/357/286/214/143/71/0，差值 72/71/72/71/72/71 不等，
+      说明不是 nice number，而是 floor(max/n*i)：429/6=71.5→71、143→143、
+      214.5→214、286→286、357.5→357，逐档 floor 后完全吻合。
+   早期版本用了 nice number（把 429 抬到 480），会让轴顶 480 > 数据峰 429，
+   刻度标签跑到轴外、曲线整体下压，属于渲染错位，已废弃。 */
+function ytickScale(max){
+  /* 数据最大值小于 6 时，6 等分会全部塌成 0/1 的重复刻度，
+     此时退化为「步长 1 的整数刻度」，档数随数据走。 */
+  const n = max<6 ? Math.max(1,Math.ceil(max)) : 6;
+  const out=[];
+  for(let i=n;i>=0;i--) out.push(Math.floor(max/n*i));
+  out[0]=max;                                 // 顶档精确等于数据最大值
+  return out;
+}
+function mtxHead(el){
+  el.innerHTML=D10.map(d=>`<div class="cell" style="flex:1;padding:0 6px">${d}</div>`).join('');
+}
+/* 矩阵：行=题材排名，列=日期。单元格格式「题材名[涨停家数]」，
+   数据来源 = themeRank()，即当日 39 只涨停股的「涨停原因」按 . 拆分后聚合。
+   历史列（前 9 天）无历史快照，如实留空 —— 原程序同样先留空再逐日回填。 */
+function mtxBody(el,rows){
+  if(!el) return;
+  const rank=themeRank();
+  const shown=Math.min(rows,Math.max(rank.length,1));
+  let html='';
+  for(let r=0;r<shown;r++){
+    html+='<div class="mr"><div class="cell" style="width:44px;flex:0 0 44px">'+(r+1)+'</div>';
+    for(let c=0;c<10;c++){
+      if(c===9){                                  // 最后一列 = 今日，用真实聚合值
+        if(r<rank.length){
+          const [name,cnt]=rank[r];
+          const hot=cnt>=5?'hot':(cnt>=3?'warm':'');
+          html+=`<div class="cell ${hot}" style="flex:1">${name}[${cnt}]</div>`;
+        }else{
+          html+=`<div class="cell" style="flex:1"></div>`;
+        }
+      }else{
+        html+=`<div class="cell" style="flex:1;color:#4A4B4E"></div>`;  // 历史缺数据留空
+      }
+    }
+    html+='</div>';
+  }
+  el.innerHTML=html;
+}
+/* 矩阵行高 24px，13 行 = 312px，但容器只有 290px，故按可用高度动态给行数 */
+function mtxBodyFit(el){
+  if(!el) return;
+  const box=el.parentElement;
+  const rows=Math.max(3,Math.floor((box.clientHeight||290)/24));
+  mtxBody(el,rows);
+}
+function renderP2(){
+  mtxHead(document.getElementById('p2dates'));
+  mtxBodyFit(document.getElementById('p2grid'));
+  /* 柱状图：当日题材涨停家数 TOP10（真实聚合），Y 轴与数据同步缩放 */
+  const rank=themeRank().slice(0,10);
+  const vals=rank.map(r=>r[1]);
+  const mx=Math.max(1,...vals);
+  barChart(document.getElementById('p2cv'),{min:0,max:Math.max(6,mx),
+    yticks:ytickScale(Math.max(6,mx)),
+    labels:rank.map(r=>r[0].slice(0,4)),
+    data:vals,
+    padL:44,padR:14,padT:14,padB:22,upColor:'#A5CE26',dnColor:'#00BEFE'});
+}
+function renderP4(){
+  mtxHead(document.getElementById('p4dates1'));
+  mtxBody(document.getElementById('p4grid1'),11);
+  mtxHead(document.getElementById('p4dates2'));
+  mtxBody(document.getElementById('p4grid2'),11);
+}
+function renderP6(){
+  barChart(document.getElementById('p6cv1'),{min:0,max:1200,
+    yticks:[1200,1000,800,600,400,200],
+    labels:D10,data:D10.map((_,i)=>[820,640,910,1080,760,520,1120,880,690,950][i]),
+    padL:46,padR:14,padT:14,padB:22,inner:.5,upColor:'#A5CE26',dnColor:'#00BEFE'});
+}
+function renderP8(){
+  barChart(document.getElementById('p8cv1'),{min:0,max:1200,
+    yticks:[1200,1000,800,600,400,200],
+    labels:D10,data:D10.map((_,i)=>[760,580,840,990,700,480,1040,820,640,880][i]),
+    padL:46,padR:14,padT:14,padB:22,inner:.5,upColor:'#A5CE26',dnColor:'#00BEFE'});
+}
+let NEWS=[
+  ["全筑股份复牌！科技、回购公告密集，个股要点消息","109223","2026-12-03"],
+  ["比特币日内大跌13%！多方呼吁加速后量子密码升级","59854","2026-12-03"],
+  ["Anthropic续创新高，美股量子、网安大涨！美国非农数据今晚公布，盘前概要速览","26076","2026-12-03"],
+  ["国务院国资委：组建中国特种化工集团有限公司","206147","2026-12-02"],
+  ["北化股份、江南化工实控人拟变更为中国特化集团！个股要点消息一览","119147","2026-12-02"],
+  ["道指七连涨，贵金属走强！黄仁勋将赴美国听证","36655","2026-12-02"]
+];
+let HOT=["创业板指午后跌幅扩大收跌4.48%，市场放量近4000亿元",
+  "OpenAI营收失速！全球算力链同步杀跌：韩股两度侧车",
+  "AI信仰松动、比特币血崩、加息预期升温，全球市场突然变天",
+  "黄仁勋接受美国国会问询累计约15小时，英伟达回应",
+  "今夜非农悬念拉满！华尔街预期降温，特朗普却暗示数据将…",
+  "创业板指跌超3%，超5000股下跌","央视谈AI破解「抗量子密码」",
+  "Anthropic纳入纳斯达克100指数","李迅雷：稳股市很大程度是稳预期",
+  "马斯克：FSD本月或获批中国","贵州茅台股价重回1500元"];
+function renderP7(){
+  document.getElementById('p7feed').innerHTML=NEWS.map((n,i)=>
+    `<div class="it" style="display:flex;gap:8px">
+       <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${n[0]}</span>
+       <span class="c-up" style="flex:0 0 60px;text-align:right">${n[1]}</span>
+       <span class="c-gray" style="flex:0 0 70px;text-align:right">${n[2]}</span>
+     </div>`).join('');
+  document.getElementById('p7news').innerHTML=HOT.slice(0,6).map(t=>
+    `<div class="it">${t}</div>`).join('');
+  document.getElementById('p7hot').innerHTML=HOT.map((t,i)=>
+    `<div class="it"><span class="c-gray" style="margin-right:6px">${i+1}</span>${t}</div>`).join('');
+}
+function renderP9(){
+  document.getElementById('p9hot').innerHTML=HOT.map((t,i)=>
+    `<div class="it"><span class="c-gray" style="margin-right:6px">${i+1}</span>${t}</div>`).join('');
+}
+function renderAll(){
+  renderP1(); renderP2(); renderP4(); renderP6(); renderP7(); renderP8(); renderP9();
+  /* 真实数据表：梯队 + 失败池/竞价池。
+     注意 renderAll 会被 resize / 复选图例 / 切页反复调用，
+     所以这里不能硬写 'fail'，必须读当前激活的子标签 —— 否则用户切到
+     「集合竞价」后再触发放缩，表格会被重置回「晋级失败」，交互状态丢失。 */
+  const act=(sel)=>{const e=document.querySelector(sel);return e?e.textContent.trim():''};
+  const rt1=document.querySelectorAll('.subtab[data-g="rt1"]');
+  let bi=0; rt1.forEach((e,i)=>{if(e.classList.contains('on'))bi=i;});
+  renderLadder([2,3,4,5][bi]);
+  const rt2=document.querySelectorAll('.subtab[data-g="rt2"]');
+  let fi=0; rt2.forEach((e,i)=>{if(e.classList.contains('on'))fi=i;});
+  renderFail(fi===0?'fail':'auction');
+}
+
+/* ==========================================================================
+   交互
+   ========================================================================== */
+function goTab(pid){
+  const t=document.querySelector('#tabbar .tab[data-p="'+pid+'"]');
+  if(!t) return;
+  document.querySelectorAll('#tabbar .tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  const pg=document.getElementById(pid); if(pg) pg.classList.add('on');
+  requestAnimationFrame(renderAll);
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  document.querySelectorAll('#tabbar .tab').forEach(t=>{
+    t.onclick=()=>{
+      goTab(t.dataset.p);
+      if(location.hash!=='#'+t.dataset.p) history.replaceState(null,'','#'+t.dataset.p);
+    };
+  });
+  /* #p1..#p12 直链定位，便于逐页截图校验与分享 */
+  if(/^#p\d+$/.test(location.hash)) goTab(location.hash.slice(1));
+  window.addEventListener('hashchange',()=>{
+    if(/^#p\d+$/.test(location.hash)) goTab(location.hash.slice(1));
+  });
+  /* 复选框：切换后立即重绘，勾选态真正驱动 canvas 序列 */
+  document.querySelectorAll('.chk').forEach(c=>c.onclick=()=>{
+    c.classList.toggle('on');
+    requestAnimationFrame(renderAll);
+  });
+  /* 右栏上块子标签 → 梯队切换（二板/三板/四板/更高 → 2/3/4/5） */
+  document.querySelectorAll('.subtab[data-g="rt1"]').forEach((el,i)=>{
+    el.onclick=()=>{
+      document.querySelectorAll('.subtab[data-g="rt1"]')
+        .forEach(x=>x.classList.toggle('on',x===el));
+      renderLadder([2,3,4,5][i]);
+    };
+  });
+  /* 右栏下块两个子标签 → 晋级失败池 / 集合竞价池 */
+  document.querySelectorAll('.subtab[data-g="rt2"]').forEach((el,i)=>{
+    el.onclick=()=>{
+      document.querySelectorAll('.subtab[data-g="rt2"]')
+        .forEach(x=>x.classList.toggle('on',x===el));
+      renderFail(i===0?'fail':'auction');
+    };
+  });
+  document.querySelectorAll('[data-g]').forEach(el=>{
+    if(el.dataset.g==='rt1'||el.dataset.g==='rt2') return;   // 上面已单独绑定
+    el.onclick=()=>{
+      const g=el.dataset.g;
+      document.querySelectorAll(`[data-g="${g}"]`).forEach(x=>x.classList.toggle('on',x===el));
+    };
+  });
+  let rz=null;
+  window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(renderAll,120);});
+  /* 父容器尺寸变化即重绘：canvas 被钉成整数 CSS 尺寸后不再自动跟随，
+     靠 ResizeObserver 捕获容器变化，避免停在首次量到的旧高度 */
+  if(window.ResizeObserver){
+    let raf=null;
+    const ro=new ResizeObserver(()=>{
+      if(raf) cancelAnimationFrame(raf);
+      raf=requestAnimationFrame(()=>{raf=null;renderAll();});
+    });
+    document.querySelectorAll('.cvwrap').forEach(el=>ro.observe(el));
+  }
+  /* 首帧用 rAF 推到布局稳定后，再补一次 load / 定时兜底 */
+  requestAnimationFrame(()=>requestAnimationFrame(renderAll));
+  window.addEventListener('load',renderAll);
+  setTimeout(renderAll,300);
+});
+/* ==========================================================================
+   动态数据注入（Python 工程版）—— 双保险设计：
+   页面内嵌 12-04 快照先渲染（断网/后端未起时也能用），
+   再异步拉 /api/bootstrap：成功则整体替换 9 个数据块并全量重绘，
+   失败则静默保留内嵌数据（控制台留一行警告，不打扰界面）。
+   ========================================================================== */
+/* ==========================================================================
+   vibe-astock 适配层
+   --------------------------------------------------------------------------
+   longtou 原页面只认 /api/bootstrap 与 /api/live；vibe-astock 按垂类契约只暴露
+   「页面查询」(/api/page/<name>)，所以这里把 longtou_bootstrap / longtou_live
+   返回的三个块拼回原来的形状。缺失字段一律 null，不补 0。
+   ========================================================================== */
+function _num(v){ return typeof v==='number' && isFinite(v) ? v : null; }
+function _str(v){ return typeof v==='string' ? v : ''; }
+function _obj(v){ return v && typeof v==='object' && !Array.isArray(v) ? v : {}; }
+function _arr(v){ return Array.isArray(v) ? v : []; }
+function _round(v,n){ const p=Math.pow(10,n||2); return Math.round(v*p)/p; }
+function _blockResult(page,id){
+  const b=_arr(page && page.blocks).find(x=>x && x.id===id);
+  return b && b.envelope && b.envelope.extra && b.envelope.extra.result
+    ? b.envelope.extra.result : null;
+}
+function _sealTime(v){
+  const s=_str(v);
+  return /^\d{6}$/.test(s) ? s.slice(0,2)+':'+s.slice(2,4)+':'+s.slice(4,6) : (s||'—');
+}
+function _reasonText(v){
+  return _str(v).split(/[+.]/).map(x=>x.trim()).filter(Boolean).join('.');
+}
+function _mmdd(day){ return day && day.length>=10 ? day.slice(5) : day; }
+function buildLongtouBootstrap(page){
+  const facts=_obj(_blockResult(page,'facts'));
+  const ladder=_blockResult(page,'ladder');
+  const cycle=_blockResult(page,'cycle');
+  const ladderBody=_obj(ladder && ladder.ladder);
+  const levels=_arr(ladderBody.levels);
+  const day=_str(_obj(page && page.context).review_date) || _str(facts.date) || TODAY;
+
+  const events=_arr(_obj(facts.events).events).map(_obj);
+  const retByCode=new Map();
+  events.forEach(e=>{ if(_str(e.code)) retByCode.set(_str(e.code), _num(e.ret)); });
+
+  const zt=[], fund={}, seen=new Set();
+  levels.forEach(level=>{
+    _arr(_obj(level).stocks).forEach(raw=>{
+      const s=_obj(raw), code=_str(s.code), boards=_num(s.boards);
+      if(!/^\d{6}$/.test(code) || seen.has(code) || boards==null || boards<1) return;
+      seen.add(code);
+      zt.push([code, _str(s.name)||code, retByCode.has(code)?retByCode.get(code):null,
+        boards, _str(s.label)||boards+'板', _sealTime(s.first_seal),
+        _reasonText(s.reason)||_arr(s.tags).map(_str).filter(Boolean).join('.'),
+        _str(s.board)]);
+      const mv=_num(s.float_cap);
+      if(mv!=null){
+        const seal=_num(s.seal_fund), amount=_num(s.amount);
+        fund[code]=[_round(mv/1e8,2),
+          seal==null?null:_round(seal/1e8,2),
+          seal!=null && amount!=null && amount>0 ? _round(seal/amount,4) : null,
+          _num(s.broken_times)];
+      }
+    });
+  });
+
+  const lossEvents=_arr(_obj(facts.events).loss_events).map(_obj);
+  const zb=lossEvents.filter(e=>['炸板','连板断板'].includes(_str(e.tag))).map(e=>
+    [_str(e.code), _str(e.name), _num(e.ret)||0, _num(e.broken_times)||0, _sealTime(e.first_seal)]
+  ).sort((a,b)=>(b[3]||0)-(a[3]||0));
+
+  const seal=_obj(facts.seal_quality), loss=_obj(facts.loss_effect);
+  const ztTotal=_num(ladderBody.total_limit_up);
+  const dtTotal=_num(loss.market_limit_down);
+  const zbTotal=_num(seal.broken_pool);
+
+  const series=_arr(_obj(cycle && cycle.cycle).series).map(_obj);
+  const dates=series.map(x=>_str(x.date)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));
+  const hist=dates.length ? series.slice(0,-1) : [];
+  const histOf=pick=>hist.map(x=>{ try{ return pick(x); }catch(e){ return null; } });
+  const nulls=hist.map(()=>null);
+  const histR=histOf(x=>_num(x.limit_up));
+  const histHg=histOf(x=>_num(x.highest_consec));
+  const histZb=histOf(x=>{
+    const rate=_num(x.broken_rate), lu=_num(x.limit_up);
+    if(rate==null || lu==null || rate<0 || rate>=1) return null;
+    return Math.round(rate*lu/(1-rate));
+  });
+
+  const labels=dates.length ? dates.map(_mmdd) : [_mmdd(day)];
+  return {
+    TODAY: day,
+    T0: { date:day, ztTotal:ztTotal==null?zt.length:ztTotal,
+          dtTotal:dtTotal==null?0:dtTotal, zbTotal:zbTotal==null?zb.length:zbTotal, zt:zt, zb:zb },
+    HIST: { r:histR, g:nulls, b:nulls, lb:nulls, lhg:histHg, sb:nulls, lbr:nulls, zb:histZb },
+    DATES: labels, D10: labels.slice(-10), FUND: fund
+  };
+}
+function buildLongtouLive(page){
+  const result=_blockResult(page,'live');
+  const live=_obj(result && result.live);
+  const lu=_num(live.limit_up), ld=_num(live.limit_down);
+  if(lu==null && ld==null) return {ok:false,error:'盘中情绪没有返回涨跌停家数'};
+  return {ok:true, time:new Date().toISOString(),
+    market:{limit_up:lu, limit_down:ld, up_ratio:null, amount:null}, leaders:[]};
+}
+
+(async function injectLive(){
+  try{
+    const res = await fetch('/api/page/longtou_bootstrap');
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const page = await res.json();
+    const j = buildLongtouBootstrap(page);
+    if(!j.T0.zt.length) throw new Error('适配数据为空，沿用内嵌快照');
+
+    /* vibe-astock 适配层只送能对上的字段：有就覆盖，没有就保留内嵌快照。
+       T0/HIST 用浅合并，避免服务端少送 zb / 历史序列时把整块清空；
+       数组字段（DATES/D10/AUC/NEWS/HOT）只在非空时替换。 */
+    if(j.TODAY) TODAY = j.TODAY;
+    if(j.T0) T0 = Object.assign({}, T0, j.T0);
+    if(j.HIST) HIST = Object.assign({}, HIST, j.HIST);
+    if(Array.isArray(j.DATES) && j.DATES.length) DATES = j.DATES;
+    if(Array.isArray(j.D10) && j.D10.length) D10 = j.D10;
+    if(j.FUND) FUND = j.FUND;
+    if(Array.isArray(j.AUC) && j.AUC.length) AUC = j.AUC;
+    if(Array.isArray(j.NEWS) && j.NEWS.length) NEWS = j.NEWS;
+    if(Array.isArray(j.HOT) && j.HOT.length) HOT = j.HOT;
+
+    /* 服务端算好的诊断/日环比结论 —— 悬停工具栏可见（title 属性），
+       界面主文案仍由 renderDiag() 用替换后的 T0 现算，两端同源阈值。 */
+    if(j.diagnosis){
+      const t = document.getElementById('dxTxt');
+      if(t) t.title = j.diagnosis.brief;
+    }
+
+    renderAll();
+    /* 静态骨架里写死的日期跟着业务日走（只改纯文本节点，不动结构）。 */
+    document.querySelectorAll('span,div').forEach(el=>{
+      if(!el.children.length && el.textContent.trim()==='2026-12-04') el.textContent = TODAY;
+    });
+    console.info('[live] 数据已从后端刷新：', j.TODAY,
+      j.trend ? '（' + j.trend.direction + '）' : '');
+  }catch(e){
+    console.warn('[live] 后端不可用，沿用内嵌快照：', e.message);
+  }
+
+  /* ==================================================================
+     盘中实时轮询（30s）：/api/live → westock（腾讯接口，免 token）
+     - market：涨跌停家数/上涨占比/成交额 → 更新 P1 右栏总量数字
+     - leaders：涨停池前 8 龙头实时价/量比/封板状态
+     - 失败降级：不打断轮询循环，静默等待下一周期（收盘后 westock
+       返回最近收盘快照，界面数字与收盘一致，语义正确）
+     ================================================================== */
+  async function pollLive(){
+    try{
+      const res = await fetch('/api/page/longtou_live');
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const page = await res.json();
+      const j = buildLongtouLive(page);
+      if(!j || !j.ok){ throw new Error(j && j.error || 'live unavailable'); }
+      const m = j.market || {};
+
+      /* 实时小标：挂在 dxBar（诊断条，本就是新增业务信息位）尾部。
+         只做展示，不回写 T0 —— westock 跌停口径（含 ST 等）与库源
+         （tushare/seed）存在差异（实测 67 vs 62），直接覆盖会悄悄
+         改变诊断输入。实时归实时（显示），历史归历史（入库口径）。 */
+      const bar = document.getElementById('dxBar');
+      if(bar && m.limit_up !== null && m.limit_down !== null){
+        let tag = document.getElementById('dxLive');
+        if(!tag){
+          tag = document.createElement('span');
+          tag.id = 'dxLive';
+          tag.style.cssText = 'font-size:11px;line-height:11px;color:var(--txt3);'+
+                              'margin-left:2px;flex:0 0 auto';
+          bar.appendChild(tag);
+        }
+        const warn = m.limit_down > m.limit_up;
+        tag.textContent = '⚡' + m.limit_up + '涨/' + m.limit_down + '跌停';
+        tag.style.color = warn ? '#00C853' : 'var(--txt3)'; /*绿=警惕，红=强*/
+        tag.title = j.time + ' 实时（westock）｜上涨占比 ' + (m.up_ratio ?? '-') +
+                    '%｜成交额 ' + (m.amount ?? '-') + '亿' +
+                    (warn ? '｜跌停>涨停：警惕全面失守' : '');
+      }
+
+      console.info('[live:rt]', j.time, '涨', m.up, '停', m.limit_up,
+                   '/', m.limit_down, '跌停 占比', m.up_ratio + '%');
+    }catch(e){
+      console.warn('[live:rt] 本轮不可用（下轮自动重试）：', e.message);
+    }
+  }
+  pollLive();
+  setInterval(pollLive, 30000);
+})();
+
+</script>
+</body>
+</html>
