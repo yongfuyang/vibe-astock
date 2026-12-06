@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { ArrowUpCircle, X } from "lucide-react";
 import { backend } from "@/lib/backend";
 import { announceUpdate, onUpdateChanged, upgradeSteps, type UpdateInfo } from "@/lib/update";
@@ -16,6 +17,9 @@ export function UpdateBanner() {
     return () => { alive = false; off(); };
   }, []);
   const latest = info?.latest;
+  const { pathname } = useLocation();
+  // 龙头复刻整块占满右侧，这条提示也一起收起来（别的地方照常）
+  if (pathname === "/longtou/replica") return null;
   if (hidden || !info?.update_available || !latest) return null;
   const act = async (action: "skip" | "disable") => {
     setBusy(true);

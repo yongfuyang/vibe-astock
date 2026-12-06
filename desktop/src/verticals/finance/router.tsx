@@ -27,6 +27,9 @@ export const router = createBrowserRouter([
       { path: "/journal/:tab", lazy: async () => ({ Component: (await import("@/pages/Journal")).Journal }) },
       { path: "/daily-review", lazy: async () => ({ Component: (await import("@/pages/DailyReview")).DailyReview }) },
       { path: "/longtou", lazy: async () => ({ Component: (await import("@/pages/Longtou")).Longtou }) },
+      // 龙头复刻：longtou 原单页整体复刻，一级栏目单独一页（2026-12-06 从「龙头挖掘」的分页提出来）。
+      // 静态路径放在 /longtou/:tab 之前，避免被当成一个分页。
+      { path: "/longtou/replica", lazy: async () => ({ Component: (await import("@/pages/LongtouReplica")).LongtouReplica }) },
       { path: "/longtou/:tab", lazy: async () => ({ Component: (await import("@/pages/Longtou")).Longtou }) },
       { path: "/intel", lazy: async () => ({ Component: (await import("@/pages/Intel")).Intel }) },
       { path: "/intel/:tab", lazy: async () => ({ Component: (await import("@/pages/Intel")).Intel }) },

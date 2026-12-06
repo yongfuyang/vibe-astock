@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigation } from "react-router-dom";
 import {
-  Activity, Bell, BookOpenCheck, Flame, Gavel, Zap, CalendarDays, CandlestickChart, ChevronsLeft, ChevronsRight, Eye, EyeOff, FileText, FlaskConical, Github, Globe, Home, LayoutGrid, Library, ListFilter, Menu, X, Moon, NotebookPen, Radar, Settings, Star, Sun, Swords, Thermometer, UserRound, Wallet,
+  Activity, Bell, BookOpenCheck, Flame, Gavel, Zap, CalendarDays, CandlestickChart, ChevronsLeft, ChevronsRight, Eye, EyeOff, FileText, FlaskConical, Github, Globe, Home, LayoutGrid, Library, ListFilter, Menu, Monitor, X, Moon, NotebookPen, Radar, Settings, Star, Sun, Swords, Thermometer, UserRound, Wallet,
   Atom, BatteryCharging, BatteryFull, Bot, BrainCircuit, Cable, Car, CircuitBoard, Cpu, Database, Dna, Glasses, MemoryStick, Microchip, Pickaxe, Pill, Plane, Rocket, Shield, UtilityPole,
   type LucideIcon,
 } from "lucide-react";
@@ -24,7 +24,7 @@ import { BRAND_MARK, PRODUCT_NAME, PRODUCT_TAGLINE, REPO_URL } from "@/lib/brand
 const X_URL = "https://x.com/linsizhen";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
-  Home, Swords, Activity, Flame, Zap, Gavel, Radar, Thermometer, LayoutGrid, CandlestickChart, FlaskConical, ListFilter, Star, Wallet, CalendarDays, Bell, Library, FileText, NotebookPen, Settings, BookOpenCheck,
+  Home, Swords, Activity, Flame, Zap, Gavel, Radar, Thermometer, LayoutGrid, CandlestickChart, Monitor, FlaskConical, ListFilter, Star, Wallet, CalendarDays, Bell, Library, FileText, NotebookPen, Settings, BookOpenCheck,
   Bot, Cpu, MemoryStick, Cable, CircuitBoard, Microchip, BatteryFull, Plane, Car, Pill,
   UtilityPole, Shield, Atom, Rocket, Dna, Pickaxe, BrainCircuit, Glasses, BatteryCharging, Database,
 };
@@ -145,6 +145,9 @@ export function Layout() {
   useEffect(() => { if (!compact) setFlyout(null); }, [compact]);
   const unread = useNotifyUnread();
   const currentTitle = navTitle(pathname, SECTIONS);
+  // 龙头复刻：整块右侧交给复刻页（顶栏也收起来），复刻页自己按可用区域放大铺满。
+  // 手机上顶栏是唯一的导航入口（汉堡菜单），不收。
+  const replica = pathname === "/longtou/replica" && !mobile;
 
   /** 选中一个目的页：关掉弹出的二级；手机上关抽屉并把焦点交给正文。展开 / 收起组不走这里，抽屉不关。 */
   const picked = () => {
@@ -287,7 +290,9 @@ export function Layout() {
           </div>
         </aside>
         <div inert={mobile && mobileOpen} className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <header className="workspace-topbar flex h-11 shrink-0 items-center justify-between gap-3 px-4 md:px-5">
+          {/* 龙头复刻：整条顶栏让给复刻页（display:none 不占高度），手机上照常显示，汉堡菜单是唯一入口 */}
+          <header style={replica ? { display: "none" } : undefined}
+            className="workspace-topbar flex h-11 shrink-0 items-center justify-between gap-3 px-4 md:px-5">
             <div className="flex min-w-0 items-center gap-2 text-[13px]">
               <button ref={menuRef} aria-label="打开导航" onClick={() => setMobileOpen(true)} className="p-1 md:hidden"><Menu className="h-4 w-4" /></button>
               <span className="hidden text-muted-foreground sm:inline">工作空间 /</span><strong className="truncate font-semibold">{currentTitle}</strong>
@@ -308,9 +313,10 @@ export function Layout() {
             </div>
           </header>
           <UpdateBanner />
-          <main ref={mainRef} id="workspace-main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto">
-            <div className="workspace-content" aria-busy={navigation.state !== "idle"}>
-              {navigation.state !== "idle" && <p role="status" className="mb-3 text-sm text-muted-foreground">正在打开页面…</p>}
+          <main ref={mainRef} id="workspace-main" tabIndex={-1}
+            className={cn("min-h-0 flex-1", replica ? "overflow-hidden" : "overflow-auto")}>
+            <div className={replica ? "h-full" : "workspace-content"} aria-busy={navigation.state !== "idle"}>
+              {navigation.state !== "idle" && !replica && <p role="status" className="mb-3 text-sm text-muted-foreground">正在打开页面…</p>}
               <Outlet />
             </div>
           </main>

@@ -11,9 +11,10 @@
  * Vibe AStock 偏短线（Simon 2026-10-10 定）：复盘一组里情绪复盘排第一，点「复盘」直接进情绪复盘；
  * 首页和复盘之间加「盯盘」一组（实时动态 / 竞价与盘中），盘中先看这里；
  * 复盘后面接「交易日志」（一个页面，页内再分交易记录 / 风险与纪律 / 复查 / 模式卡）：复完盘对照自己的单子。
+ * 复盘和交易日志之间插「龙头复刻」：longtou 原单页整体复刻，整块占满右侧（2026-12-06 用户要求提到主菜单）。
  */
 export const NAV_ICONS = [
-  "Home", "Swords", "Activity", "Flame", "Zap", "Gavel", "Radar", "Thermometer", "LayoutGrid", "CandlestickChart",
+  "Home", "Swords", "Activity", "Flame", "Zap", "Gavel", "Radar", "Thermometer", "LayoutGrid", "CandlestickChart", "Monitor",
   "FlaskConical", "ListFilter", "Star", "Wallet", "CalendarDays", "Bell", "Library", "FileText", "NotebookPen", "Settings", "BookOpenCheck",
   // 各板块（sectors.json 的 icon 字段）
   "Bot", "Cpu", "MemoryStick", "Cable", "CircuitBoard", "Microchip", "BatteryFull", "Plane", "Car", "Pill",
@@ -47,6 +48,8 @@ export const NAV_SECTIONS: NavSection[] = [
     { to: "/daily-review", label: "每日复盘", icon: "Activity" },
     { to: "/longtou", label: "龙头挖掘", icon: "Swords" },
   ] },
+  // longtou 原单页 12 标签的完整复刻：整块占满右侧，单列一级栏目（2026-12-06 用户要求从分页提到主菜单）
+  { label: "龙头复刻", icon: "Monitor", pages: [{ to: "/longtou/replica", label: "龙头复刻", icon: "Monitor" }] },
   { label: "交易日志", icon: "BookOpenCheck", pages: [{ to: "/journal", label: "交易日志", icon: "BookOpenCheck" }] },
   { label: "产业资讯", icon: "Radar", pages: [
     { to: "/intel", label: "资讯雷达", icon: "Radar" },

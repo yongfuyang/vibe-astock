@@ -85,6 +85,39 @@ export const SHORTLINE_PAGE_QUERIES: Record<string, PageQueryDef> = {
     ],
   },
 
+  /**
+   * longtou 复刻页的「第二屏」：题材树、首板名单、成交额榜。
+   *
+   * 为什么和 bootstrap 分开：这几个端点各自要拉东财涨停池，冷启动要几十秒。
+   * 放进同一个查询，整页要等最慢的那块才出第一屏；拆开后页面先把
+   * 盘面事实/梯队/周期画出来，再异步把题材类页面补上。
+   * 日期同样只开放 date —— 端口径由端点自己定，页面不许改窗口长度。
+   */
+  longtou_extra: {
+    title: "龙头挖掘 · 完整复刻（题材与榜单）",
+    intent: "复刻页的题材树、首板名单与成交额榜；题材轮动太慢，单独放在 longtou_rotation",
+    needsContext: true,
+    blocks: [
+      { id: "themes", title: "题材树", endpoint: "cn_shortline_themes", injectContext: true, injectAs: { date: "date" } },
+      { id: "firstboard", title: "首板名单", endpoint: "cn_shortline_firstboard", injectContext: true, injectAs: { date: "date" } },
+      { id: "turnover", title: "成交额榜", endpoint: "cn_shortline_turnover_top", injectContext: true, injectAs: { date: "date" } },
+    ],
+  },
+
+  /**
+   * 近 5 日题材轮动单独一个查询：它要逐日拉 5 天的涨停池（东财一次约 1.3 秒），
+   * 和上面那三个放在一起会把整块的返回时间从 2 秒拖到 5 秒以上。
+   * 页面并行请求，谁先回谁先画。
+   */
+  longtou_rotation: {
+    title: "龙头挖掘 · 完整复刻（近 5 日题材轮动）",
+    intent: "题材在最近 5 个交易日里的涨停家数、名次与延续性，喂给复刻页的矩阵",
+    needsContext: true,
+    blocks: [
+      { id: "rotation", title: "题材轮动", endpoint: "cn_shortline_theme_rotation", injectContext: true, injectAs: { date: "date" } },
+    ],
+  },
+
   /** longtou 诊断条尾部的实时涨跌停小标；非交易时段端点会如实返回「没有盘中情绪」。 */
   longtou_live: {
     title: "龙头挖掘 · 盘中实时",

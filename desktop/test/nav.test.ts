@@ -37,6 +37,9 @@ test("顶栏标题跟着当前页；认不出的显示「工作空间」", () =>
   assert.equal(navTitle("/debate"), "多空辩论");
   assert.equal(navTitle("/longtou"), "龙头挖掘");
   assert.equal(navTitle("/longtou/themes"), "龙头挖掘");
+  // 龙头复刻是单独的一级栏目：地址比 /longtou 长，就认它自己
+  assert.equal(navTitle("/longtou/replica"), "龙头复刻");
+  assert.equal(navPageOf("/longtou/replica")?.section.label, "龙头复刻");
   assert.equal(navTitle("/whatever"), "工作空间");
   assert.equal(navTitle("/sectors/pcb", FULL), "PCB");
   assert.equal(navTitle("/sectors", FULL), "产业研究");
