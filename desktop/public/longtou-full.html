@@ -1022,37 +1022,31 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
     </div>
 
     <!-- ==================== P12 迷你看盘 ====================
-         实测骨架同 P10，右栏有子标签（人气排行榜/竞价板块/连板股板块） -->
+         原程序点「迷你看盘」弹出的是独立小窗「人气排行榜」（设计规格实测：
+         开盘啦(激活) / 同花顺 + 刷新列表 + 表 编号·股票代码·股票名称·排名变化·涨幅）。
+         网页端没有独立窗口，就把这一页做成那块浮动小窗的样子，内容与排行榜同源。 -->
     <div class="page" id="p12">
-      <div class="row">
-        <div class="col" style="flex:1">
-          <div style="flex:0 0 34px;height:34px;display:flex;align-items:center;gap:16px;padding:0 10px">
-            <div class="dw"><span class="k">通达信路径</span><span class="v" style="min-width:160px">D:\new_tdx</span></div>
-            <div style="margin-left:auto;display:flex;align-items:center">
-              <div class="btn pri" style="height:24px;border-top-right-radius:0;border-bottom-right-radius:0">导入通达信</div>
-              <div class="btn pri" style="height:24px;width:18px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid rgba(0,0,0,.25)">▾</div>
-            </div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;background:#3A3B3E">
+        <div class="col" style="width:470px;height:412px;background:var(--panel);
+                    border:1px solid #55565A;border-radius:5px;overflow:hidden;
+                    box-shadow:0 8px 26px rgba(0,0,0,.45)">
+          <div style="flex:0 0 26px;height:26px;display:flex;align-items:center;
+                      padding:0 10px;background:#4C4D50;font-size:12px;color:var(--txt1)">
+            <span>人气排行榜</span>
+            <span style="margin-left:auto;color:var(--txt3)" title="原程序这里可关闭窗口">✕</span>
           </div>
-          <div class="thead" style="flex:0 0 30px;height:30px">
-            <div class="h" style="width:8%">编号</div><div class="h" style="width:26%">题材名称</div>
-            <div class="h" style="width:22%">题材热度</div><div class="h" style="width:14%">涨停</div>
-            <div class="h f" style="width:30%">排名变化</div>
+          <div style="flex:0 0 30px;height:30px;display:flex;align-items:center;gap:14px;padding:0 10px">
+            <div class="subtab on" data-g="p12t">开盘啦</div>
+            <div class="subtab" data-g="p12t">同花顺</div>
+            <div class="btn" style="height:20px;margin-left:auto">刷新列表</div>
           </div>
-          <div class="tbody" id="p12tb"></div>
-        </div>
-        <div class="col" style="flex:0 0 318px;width:318px">
-          <div style="flex:0 0 33px;height:33px;display:flex;align-items:flex-end;gap:16px;
-                      padding:0 10px 8px;margin-top:30px;background:var(--bg)">
-            <div class="subtab on" data-g="p12t">人气排行榜</div>
-            <div class="subtab" data-g="p12t">竞价板块</div>
-            <div class="subtab" data-g="p12t">连板股板块</div>
+          <div class="thead" style="flex:0 0 28px;height:28px">
+            <div class="h" style="width:10%">编号</div><div class="h" style="width:22%">股票代码</div>
+            <div class="h" style="width:24%">股票名称</div>
+            <div class="h" style="width:20%" title="需要两个交易日同口径的人气快照才能做差，本端点没有人气榜 → 一律「—」">排名变化</div>
+            <div class="h f" style="width:24%;text-align:right">涨幅</div>
           </div>
-          <div class="thead" style="flex:0 0 30px;height:30px">
-            <div class="h" style="width:10%">编号</div><div class="h" style="width:20%">股票代码</div>
-            <div class="h" style="width:22%">股票名称</div><div class="h" id="p12col4" style="width:22%">成交额</div>
-            <div class="h f" style="width:26%;text-align:right">涨幅</div>
-          </div>
-          <div class="tbody" id="p12rt"></div>
+          <div class="tbody" id="p12rt" style="flex:1 1 0"></div>
         </div>
       </div>
     </div>
@@ -2585,27 +2579,22 @@ function renderP7(){
 function renderP9(){
   /* 原程序「排行榜」= 独立小窗「人气排行榜」：开盘啦 / 同花顺 两个来源，
      表 编号 / 股票代码 / 股票名称 / 排名变化 / 涨幅。
-     这套端点里没有开盘啦/同花顺的人气榜，只有涨停池与成交额榜 ——
-     所以：名次用当日成交额排（资金注意力最接近的代理），
-     「排名变化」真的算不出来（需要昨日同一口径的名次），一律显示「—」，
-     不拿连板数变化之类的东西冒充。口径写在表头上方的提示行里。 */
+     这套端点里没有开盘啦/同花顺的人气榜，只有全市场成交额榜与涨停池 ——
+     名次按 hotRows() 的代理口径排，「排名变化」需要昨日同一口径的名次，
+     算不出来就一律「—」，不拿连板数变化之类的东西冒充。 */
   const el=document.getElementById('p9tb'); if(!el) return;
   const mode=subText('p9t')||'开盘啦';
-  const all=ztView();
-  /* 两个来源给不同的排序代理：开盘啦看资金（成交额），同花顺看情绪（连板+涨幅） */
-  const rows=(mode==='同花顺'
-      ? all.slice().sort((a,b)=>(b.boards-a.boards)||((b.ret||0)-(a.ret||0))||(b.amount||0)-(a.amount||0))
-      : all.slice().sort((a,b)=>(b.amount||0)-(a.amount||0))).slice(0,30);
+  const rows=hotRows(mode).slice(0,30);
   const note=document.getElementById('p9note');
   if(note) note.textContent = mode==='同花顺'
     ? '同花顺人气榜未接入：本表按 连板高度 → 涨幅 排序（情绪强度代理），排名变化无法计算'
-    : '开盘啦人气榜未接入：本表按 成交额 排序（资金注意力代理），排名变化无法计算';
-  if(!rows.length){ el.innerHTML=emptyRow('当日没有涨停名单'); return; }
+    : '开盘啦人气榜未接入：本表为 全市场成交额榜（资金注意力代理），排名变化无法计算';
+  if(!rows.length){ el.innerHTML=emptyRow('当日没有数据'); return; }
   el.innerHTML=rows.map((r,i)=>rowHTML([
-    td(i+1,'no','width:8%'),
+    td(r.idx!=null?r.idx:i+1,'no','width:8%'),
     td(r.code,'cd','width:20%'),
     td(r.name,'nm','width:24%'),
-    td('—','','width:22%'),
+    td('—','rs','width:22%'),
     td(pctStr(r.ret),'f','width:26%;text-align:right;color:'+pctColor(r.ret))
   ])).join('');
 }
@@ -2625,6 +2614,31 @@ function rankDelta(t){
   const d=prev-now;
   if(d===0) return {txt:'持平',v:0};
   return {txt:(d>0?'↑':'↓')+Math.abs(d),v:d};
+}
+/* 人气排行榜的取数口径（P9 排行榜 / P12 迷你看盘共用）：
+   · 开盘啦 → 全市场成交额榜（EXT.turnover，含非涨停股，才像「人气」榜；
+     涨停池里每只都是 +10%，涨幅列等于没有信息）
+   · 同花顺 → 涨停池按 连板高度 → 涨幅 排（情绪强度代理）
+   两者名次都用 rank / 行序，排名变化一律「—」（需要两天同口径快照）。 */
+function hotRows(mode){
+  if(mode==='开盘啦'){
+    /* 成交额榜端点只给 10 只；涨停池里成交额大的继续按同口径往后排，
+       凑到 20 行，避免右半屏空着。两段都是「成交额」这一个量纲，不是混口径。 */
+    const rows=EXT.turnover.map(s=>({code:_str(s.code),name:_str(s.name),
+      ret:_num(s.pct),idx:_num(s.rank)}));
+    const seen=new Set(rows.map(r=>r.code));
+    if(rows.length){
+      ztView().slice().sort((a,b)=>(b.amount||0)-(a.amount||0)).forEach(r=>{
+        if(rows.length>=20||seen.has(r.code)) return;
+        seen.add(r.code);
+        rows.push({code:r.code,name:r.name,ret:r.ret,idx:null});
+      });
+      return rows;
+    }
+  }
+  return ztView().slice()
+    .sort((a,b)=>(b.boards-a.boards)||((b.ret||0)-(a.ret||0))||(b.amount||0)-(a.amount||0))
+    .slice(0,20).map((r,i)=>({code:r.code,name:r.name,ret:r.ret,idx:i+1}));
 }
 function renderThemeBoard(el,limit){
   if(!el) return;
@@ -2733,37 +2747,21 @@ function renderP10Fail(mode){
   if(cnt) cnt.textContent=`${TODAY.slice(5)} 昨日二板晋级失败的股票(${pool.length})`;
 }
 function renderP12(){
-  renderThemeBoard(document.getElementById('p12tb'),30);
+  /* 迷你看盘 = 原程序点该标签后弹出的浮动小窗「人气排行榜」。
+     表固定 5 列：编号 / 股票代码 / 股票名称 / 排名变化 / 涨幅。
+     人气榜本身没有端点（要开盘啦、同花顺的人气快照）：
+       · 名次 → 开盘啦按成交额、同花顺按 连板高度→涨幅 排序（写明的代理口径）
+       · 排名变化 → 需要两个交易日同口径快照才能做差，一律「—」 */
   const el=document.getElementById('p12rt'); if(!el) return;
-  const mode=subText('p12t')||'人气排行榜';
-  /* 第 4 列在原程序里叫「排名变化」，但端点没有人气排名序列（要两个交易日的
-     人气快照才能做差）。三个子标签各自装的是不同的真实字段，所以表头跟着换：
-       人气排行榜 → 成交额（关注度最直接的代理）、竞价板块 → 开盘金额、连板股 → 连板。
-     与其把「115亿」硬塞在「排名变化」下面误导人，不如把列名改成它真正的含义。 */
-  const h4=document.getElementById('p12col4');
-  if(h4) h4.textContent = mode==='竞价板块' ? '开盘金额'
-                       : mode==='连板股板块' ? '连板' : '成交额';
-  let rows;
-  if(mode==='竞价板块'){
-    rows=(AUC||[]).map(s=>({code:_str(s[0]),name:_str(s[1]),ret:_num(s[3]),
-      delta:(_num(s[4])!=null?_num(s[4]).toFixed(2)+'亿':'—')}));
-    if(!rows.length){ el.innerHTML=emptyRow('没有竞价快照'); return; }
-  }else if(mode==='连板股板块'){
-    rows=ztView().filter(r=>r.boards>=2).sort((a,b)=>b.boards-a.boards)
-      .map(r=>({code:r.code,name:r.name,ret:r.ret,delta:r.boards+'板'}));
-    if(!rows.length){ el.innerHTML=emptyRow('当日没有连板股'); return; }
-  }else{
-    /* 人气排行榜：端点没有人气值，用成交额代替（当天最能反映关注度的量） */
-    rows=ztView().sort((a,b)=>(b.amount||0)-(a.amount||0))
-      .map(r=>({code:r.code,name:r.name,ret:r.ret,delta:r.amount!=null?yi(r.amount):'—'}));
-    if(!rows.length){ el.innerHTML=emptyRow('没有涨停名单'); return; }
-  }
-  el.innerHTML=rows.slice(0,30).map((r,i)=>rowHTML([
-    td(i+1,'no','width:10%'),
-    td(r.code,'cd','width:20%'),
-    td(r.name,'nm','width:22%'),
-    td(r.delta,'','width:22%'),
-    td(pctStr(r.ret),'f','width:26%;color:'+pctColor(r.ret))
+  const mode=subText('p12t')||'开盘啦';
+  const rows=hotRows(mode).slice(0,20);
+  if(!rows.length){ el.innerHTML=emptyRow('当日没有数据'); return; }
+  el.innerHTML=rows.map((r,i)=>rowHTML([
+    td(r.idx!=null?r.idx:i+1,'no','width:10%'),
+    td(r.code,'cd','width:22%'),
+    td(r.name,'nm','width:24%'),
+    td('—','rs','width:20%'),
+    td(pctStr(r.ret),'f','width:24%;text-align:right;color:'+pctColor(r.ret))
   ])).join('');
 }
 /* ==========================================================================
@@ -3449,7 +3447,7 @@ async function refreshData(){
 (async function injectLive(){
   /* 6 张表要能自己滚：.tbody 默认 overflow:hidden（P1 右栏靠装饰滚动条），
      这几张是实打实几十行，必须真滚。 */
-  ['p3main','p3side','p2rt1','p2rt2','p5tb','p6tb','p8tb','p9tb','p10lg','p10fb','p12tb','p12rt','p7stocks','p7pot','p7news','p7hot','p7feed']
+  ['p3main','p3side','p2rt1','p2rt2','p5tb','p6tb','p8tb','p9tb','p10lg','p10fb','p12rt','p7stocks','p7pot','p7news','p7hot','p7feed']
     .forEach(id=>{ const el=document.getElementById(id); if(el) el.style.overflowY='auto'; });
 
   /* 三块数据并行拉，谁先到谁先画：
