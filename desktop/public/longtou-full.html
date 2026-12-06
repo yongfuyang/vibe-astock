@@ -270,6 +270,14 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
 /* 空表提示：居中一行灰字，不占行高逻辑 */
 .tbody .empty{display:flex;align-items:center;justify-content:center;
   height:100%;color:var(--txt3);font-size:12px}
+/* 题材位（P2 右栏顶部）：原程序的可录入快捷位，这里做成当天最热 3 个题材 + 1 个占位 */
+.tagchip{height:20px;padding:0 9px;display:flex;align-items:center;border:1px solid var(--headline);
+  border-radius:3px;font-size:11px;color:var(--txt1);cursor:pointer;white-space:nowrap;
+  max-width:92px;overflow:hidden;text-overflow:ellipsis}
+.tagchip:hover{border-color:var(--sub);color:var(--txt2)}
+.tagchip.on{border-color:#6C82FF;color:#9FB0FF;background:rgba(108,130,255,.12)}
+.tagchip.empty{color:var(--txt2);border-style:dashed}
+
 </style>
 </head>
 <body>
@@ -543,8 +551,8 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
       <div class="row">
         <div class="col" style="flex:1">
           <div style="flex:0 0 33px;height:33px;display:flex;align-items:center;gap:26px;padding:0 12px">
-            <div class="subtab on" data-g="p2src">开盘啦精选</div>
             <div class="subtab" data-g="p2src">选股宝</div>
+            <div class="subtab on" data-g="p2src">开盘啦</div>
             <div class="subtab" data-g="p2src">百日新高</div>
           </div>
           <div class="mtx" style="flex:290 1 0">
@@ -579,14 +587,24 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
         </div>
 
         <div class="col" style="flex:0 0 364px;width:364px">
-          <div style="flex:0 0 83px;height:83px;display:flex;align-items:center;
-                      padding:0 10px;gap:14px;background:var(--bg)">
-            <span style="color:var(--txt2)">涨停</span>
+          <!-- 原程序这一块是两行：上面 4 个「题材位」快捷位（当天最热 3 个题材 + 1 个自定义），
+               下面才是 涨停/首板/二板… 的子标签。网页版只画了子标签，
+               题材位那行整块丢了，这里补回来。 -->
+          <div style="flex:0 0 83px;height:83px;display:flex;flex-direction:column;
+                      background:var(--bg)">
+           <div id="p2chips" style="flex:0 0 36px;height:36px;display:flex;align-items:center;
+                      gap:8px;padding:0 10px"></div>
+           <div style="flex:1;display:flex;align-items:center;padding:0 10px;gap:14px">
+            <!-- 原程序这里是 6 个子标签：涨停(全部) / 首板 / 二板 / 三板 / 四板 / 更高。
+                 网页版曾经把「涨停」画成灰色标题，看起来像不可点，
+                 实际是可点的一档（全部涨停），补回成真标签。 -->
+            <div class="subtab" data-g="p2lb">涨停</div>
             <div class="subtab on" data-g="p2lb">首板</div>
             <div class="subtab" data-g="p2lb">二板</div>
             <div class="subtab" data-g="p2lb">三板</div>
             <div class="subtab" data-g="p2lb">四板</div>
             <div class="subtab" data-g="p2lb">更高</div>
+           </div>
           </div>
           <div class="thead" style="flex:0 0 30px;height:30px">
             <div class="h" style="width:8%">编号</div><div class="h" style="width:18%">股票</div>
@@ -623,10 +641,18 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
             <div class="chk"><i></i><span class="c-white">标记连板</span></div>
             <div class="chk"><i></i><span class="c-white">标记成交额</span></div>
             <div class="chk"><i></i><span class="c-white">过滤ST</span></div>
-            <div class="chk"><i></i><span class="c-white">标记颜色</span></div>
-            <div class="chk"><i></i><span class="c-white">零加标记</span></div>
-            <div class="chk"><i></i><span class="c-white">开始标记</span></div>
-            <div class="chk"><i></i><span class="c-white">清除标记</span></div>
+            <!-- 原程序这后面是一排「标记」工具，不是勾选框：
+                 叠加标记=按钮、标记颜色=紫色色块、开始标记/清除标记=按钮。
+                 旧版四个都画成了勾选框，「叠加标记」还被写成「零加标记」。 -->
+            <div class="btn" style="height:20px" data-act="叠加标记">⊕ 叠加标记</div>
+            <div id="p3color" title="标记颜色（原程序可改色，网页端固定）"
+                 style="display:flex;align-items:center;gap:5px;cursor:pointer">
+              <span style="width:12px;height:12px;border-radius:2px;background:#B45CF0;display:inline-block"></span>
+              <span class="c-white">标记颜色</span>
+            </div>
+            <div class="dw"><span class="v" style="min-width:78px;text-align:center">2026-12-04</span></div>
+            <div class="btn" style="height:20px" data-act="开始标记">开始标记</div>
+            <div class="btn" style="height:20px" data-act="清除标记">清除标记</div>
             <div style="margin-left:auto;display:flex;align-items:center;gap:14px">
               <div class="dw"><span class="k">通达信路径</span><span class="v" style="min-width:150px">D:\new_tdx</span></div>
               <div class="subtab on" data-g="p3rng">今天</div>
@@ -642,6 +668,7 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
             <div class="subtab" data-g="p3src">同花顺</div>
           </div>
           <div style="display:flex;align-items:center;gap:16px;height:20px">
+            <div class="subtab" data-g="p3c1">一字</div>
             <div class="subtab on" data-g="p3c1">涨停</div>
             <div class="subtab" data-g="p3c1">炸板</div>
             <div class="subtab" data-g="p3c1">竞价</div>
@@ -738,9 +765,15 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
          实测：图表1 60-319；BG 320-355；表头 357-386(30px)；表体 387-674 -->
     <div class="page" id="p6">
       <div class="col" style="flex:1">
-        <div class="cvwrap" style="flex:260 1 0"><canvas id="p6cv1" class="cv"></canvas></div>
-        <div class="gap-bg" style="flex:0 0 36px;height:36px"></div>
-        <div class="cvwrap" style="flex:36 1 0;flex:0 0 36px;display:none"><canvas id="p6cv2" class="cv"></canvas></div>
+        <!-- 原程序上区是两个图：上面柱状（各板块当日涨停家数），下面一条折线。
+             折线在原程序里是板块主力净额（本端点没有资金流数据），
+             这里画「近 5 个交易日全市场涨停家数」——同一屏里能看当日结构 + 近期温度，
+             标题写在图里，不会把两个口径混成一张图。 -->
+        <div class="cvwrap" style="flex:172 1 0"><canvas id="p6cv1" class="cv"></canvas></div>
+        <div style="flex:0 0 16px;height:16px;display:flex;align-items:center;
+                    padding:0 10px;font-size:11px;color:var(--txt2)">近 5 日涨停家数（题材归组求和）</div>
+        <div class="cvwrap" style="flex:118 1 0"><canvas id="p6cv2" class="cv"></canvas></div>
+        <div class="gap-bg" style="flex:0 0 26px;height:26px"></div>
         <div style="flex:0 0 30px;height:30px;display:flex;align-items:center;gap:16px;padding:0 10px">
           <div class="subtab on" data-g="p6t">精选</div>
           <div class="subtab" data-g="p6t">活跃</div>
@@ -749,7 +782,10 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
           <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
           <div class="dw"><span class="k">结束时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
           <div class="btn" style="height:20px">刷新列表</div>
-          <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+          <div style="margin-left:auto;display:flex;align-items:center">
+              <div class="btn pri" style="height:24px;border-top-right-radius:0;border-bottom-right-radius:0">导入通达信</div>
+              <div class="btn pri" style="height:24px;width:18px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid rgba(0,0,0,.25)">▾</div>
+            </div>
         </div>
         <div class="col" style="flex:288 1 0">
           <div class="thead" style="flex:0 0 30px;height:30px">
@@ -771,22 +807,28 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
               上区竖分隔 376-399 与 768-791（三段） -->
     <div class="page" id="p7">
       <div class="col" style="flex:1">
+        <!-- 原程序左上是「明天炒什么」（题材消息 + 热度 + 日期），
+             右上是「关联板块」（个股热度表）。网页版把两个标题都丢了，
+             只在左边写了「关联板块」，看起来像一张表却叫另一个名字。 -->
         <div style="flex:0 0 24px;height:24px;display:flex;align-items:center;padding:0 10px">
-          <span style="color:var(--txt2)">关联板块</span>
+          <span style="color:var(--c-fuchsia)">明天炒什么</span>
         </div>
         <div class="row" style="flex:284 1 0">
           <div class="col" style="flex:1">
             <div class="thead" style="flex:0 0 26px;height:26px">
-              <div class="h" style="width:8%">编号</div><div class="h" style="width:66%">标题</div>
-              <div class="h f" style="width:26%">热度</div>
+              <div class="h" style="width:7%">编号</div><div class="h" style="width:55%">标题</div>
+              <div class="h" style="width:17%">热度</div><div class="h f" style="width:21%">日期</div>
             </div>
             <div class="tbody"><div class="feed" id="p7feed"></div></div>
           </div>
           <div class="col" style="flex:0 0 391px;width:391px">
+            <div style="flex:0 0 24px;height:24px;display:flex;align-items:center;padding:0 10px">
+              <span style="color:var(--c-fuchsia)">关联板块</span>
+            </div>
             <div class="thead" style="flex:0 0 26px;height:26px">
               <div class="h" style="width:12%">编号</div><div class="h" style="width:24%">股票代码</div>
               <div class="h" style="width:24%">股票名称</div><div class="h" style="width:20%">最新涨幅</div>
-              <div class="h f" style="width:20%">成交额</div>
+              <div class="h f" style="width:20%" title="原程序列名「个股热度」，端点没有热度源，这里给成交额">成交额</div>
             </div>
             <div class="tbody" id="p7stocks"></div>
           </div>
@@ -826,7 +868,10 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
           <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
           <div class="dw"><span class="k">结束时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
           <div class="btn" style="height:20px">刷新列表</div>
-          <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+          <div style="margin-left:auto;display:flex;align-items:center">
+              <div class="btn pri" style="height:24px;border-top-right-radius:0;border-bottom-right-radius:0">导入通达信</div>
+              <div class="btn pri" style="height:24px;width:18px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid rgba(0,0,0,.25)">▾</div>
+            </div>
         </div>
         <div class="col" style="flex:288 1 0">
           <div class="thead" style="flex:0 0 30px;height:30px">
@@ -847,27 +892,27 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
          实测骨架同 P10（工具条 62-91 / 左表头 96-125 / 右页眉 63px + 表头 120-149）
          左栏 = 关联板块股票表；右栏 = 热榜（竖分隔 359-363） -->
     <div class="page" id="p9">
-      <div class="row">
-        <div class="col" style="flex:0 0 362px;width:362px">
-          <div style="flex:0 0 34px;height:34px;display:flex;align-items:center;padding:0 10px">
-            <span style="color:var(--txt2)">关联板块</span>
-          </div>
-          <div class="thead" style="flex:0 0 30px;height:30px">
-            <div class="h" style="width:10%">编号</div><div class="h" style="width:22%">股票代码</div>
-            <div class="h" style="width:24%">股票名称</div><div class="h" style="width:22%">最新涨幅</div>
-            <div class="h f" style="width:22%">成交额</div>
-          </div>
-          <div class="tbody" id="p9tb"></div>
+      <!-- 原程序的「排行榜」是单独弹出的小窗口「人气排行榜」：开盘啦 / 同花顺 两个来源、
+           右上「刷新列表」、表头 编号 / 股票代码 / 股票名称 / 排名变化 / 涨幅。
+           网页版原来放的是「关联板块 + 今日潜力题材/今日头条/同花顺热榜」，
+           那是题材推荐页的内容，不是排行榜 —— 这里按原程序换回来。 -->
+      <div class="col" style="flex:1">
+        <div style="flex:0 0 63px;height:63px;display:flex;align-items:flex-end;gap:22px;
+                    padding:0 10px 12px;background:var(--bg)">
+          <div class="subtab on" data-g="p9t">开盘啦</div>
+          <div class="subtab" data-g="p9t">同花顺</div>
+          <div style="margin-left:auto"><div class="btn pri" style="height:22px">刷新列表</div></div>
         </div>
-        <div class="col" style="flex:1">
-          <div style="flex:0 0 63px;height:63px;display:flex;align-items:flex-end;gap:22px;
-                      padding:0 10px 10px;background:var(--bg)">
-            <div class="subtab on" data-g="p9t">今日潜力题材</div>
-            <div class="subtab" data-g="p9t">今日头条</div>
-            <div class="subtab" data-g="p9t">同花顺热榜</div>
-          </div>
-          <div class="tbody"><div class="feed" id="p9hot"></div></div>
+        <div id="p9note" style="flex:0 0 20px;height:20px;display:flex;align-items:center;
+                    padding:0 10px;font-size:11px;color:var(--c-notice)"></div>
+        <div class="thead" style="flex:0 0 30px;height:30px">
+          <div class="h" style="width:8%">编号</div>
+          <div class="h" style="width:20%">股票代码</div>
+          <div class="h" style="width:24%">股票名称</div>
+          <div class="h" style="width:22%" title="需要昨日人气榜名次；本端点没有该源，算不出来就留 —">排名变化</div>
+          <div class="h f" style="width:26%;text-align:right">涨幅</div>
         </div>
+        <div class="tbody" id="p9tb"></div>
       </div>
     </div>
 
@@ -879,7 +924,10 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
         <div class="col" style="flex:1">
           <div style="flex:0 0 34px;height:34px;display:flex;align-items:center;gap:16px;padding:0 10px">
             <div class="dw"><span class="k">通达信路径</span><span class="v" style="min-width:160px">D:\new_tdx</span></div>
-            <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+            <div style="margin-left:auto;display:flex;align-items:center">
+              <div class="btn pri" style="height:24px;border-top-right-radius:0;border-bottom-right-radius:0">导入通达信</div>
+              <div class="btn pri" style="height:24px;width:18px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid rgba(0,0,0,.25)">▾</div>
+            </div>
           </div>
           <div class="thead" style="flex:0 0 30px;height:30px">
             <div class="h" style="width:8%">编号</div><div class="h" style="width:26%">题材名称</div>
@@ -891,7 +939,8 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
         <div class="col" style="flex:0 0 318px;width:318px">
           <div class="thead" style="flex:0 0 30px;height:30px;margin-top:63px">
             <div class="h" style="width:22%">股票名称</div><div class="h" style="width:9%">价格</div>
-            <div class="h" style="width:19%">涨幅</div><div class="h" style="width:21%">成交额</div>
+            <div class="h" style="width:19%">涨幅</div>
+            <div class="h" style="width:21%" title="原程序列名「人气值」；端点没有人气源，这里给成交额">成交额</div>
             <div class="h f" style="width:29%">题材</div>
           </div>
           <div class="tbody" id="p10rt"></div>
@@ -906,7 +955,10 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
         <div class="col" style="flex:1">
           <div style="flex:0 0 34px;height:34px;display:flex;align-items:center;gap:16px;padding:0 10px">
             <div class="dw"><span class="k">通达信路径</span><span class="v" style="min-width:160px">D:\new_tdx</span></div>
-            <div style="margin-left:auto"><div class="btn pri" style="height:24px">导入通达信</div></div>
+            <div style="margin-left:auto;display:flex;align-items:center">
+              <div class="btn pri" style="height:24px;border-top-right-radius:0;border-bottom-right-radius:0">导入通达信</div>
+              <div class="btn pri" style="height:24px;width:18px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid rgba(0,0,0,.25)">▾</div>
+            </div>
           </div>
           <div class="thead" style="flex:0 0 30px;height:30px">
             <div class="h" style="width:8%">编号</div><div class="h" style="width:26%">题材名称</div>
@@ -925,7 +977,7 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
           <div class="thead" style="flex:0 0 30px;height:30px">
             <div class="h" style="width:10%">编号</div><div class="h" style="width:20%">股票代码</div>
             <div class="h" style="width:22%">股票名称</div><div class="h" id="p12col4" style="width:22%">成交额</div>
-            <div class="h f" style="width:26%">涨幅</div>
+            <div class="h f" style="width:26%;text-align:right">涨幅</div>
           </div>
           <div class="tbody" id="p12rt"></div>
         </div>
@@ -2158,9 +2210,19 @@ function ytickScale(max){
 function mtxCols(){
   return EXT.rotDates.length ? EXT.rotDates.map(_mmdd) : D10;
 }
-function mtxHead(el){
+/* gear=true 时每个日期列右侧带一个⚙（原程序竞争成龙页第二个矩阵就是这样，
+   点开可以改该列显示的口径）。网页端只把入口画出来并说明限制，
+   不假装能改 —— 哑点比没有更糟。 */
+function mtxHead(el,gear){
   if(!el) return;
-  el.innerHTML=mtxCols().map(d=>`<div class="cell" style="flex:1;padding:0 6px">${d}</div>`).join('');
+  el.innerHTML=mtxCols().map(d=>gear
+    ? `<div class="cell" style="flex:1;padding:0 6px;justify-content:space-between">
+         <span>${d}</span><span class="mtxgear" data-d="${d}" title="该列显示口径"
+           style="color:var(--txt2);cursor:pointer;padding:0 2px">⚙</span></div>`
+    : `<div class="cell" style="flex:1;padding:0 6px">${d}</div>`).join('');
+  if(gear) el.querySelectorAll('.mtxgear').forEach(g=>{
+    g.onclick=(e)=>{ e.stopPropagation(); toast(g.dataset.d+' 这一列的口径在原程序里可改，网页端固定为「题材[家数]」'); };
+  });
 }
 /* 矩阵：行=题材，列=日期，单元格「题材名[涨停家数]」。
    数据来源换成 longtou_extra 的「近 5 日题材轮动」：轮动端点每天都会逐日拉
@@ -2207,8 +2269,29 @@ function mtxBodyFit(el,mode){
   if(!el) return;
   mtxBody(el,999,mode);
 }
+/* 题材位筛选：点一下只看该题材的涨停股，再点取消 */
+let P2_TAG='';
+function escHtml(t){ return String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function renderP2Chips(){
+  const el=document.getElementById('p2chips'); if(!el) return;
+  const top=themeList().slice().sort((a,b)=>b.today-a.today).slice(0,3);
+  el.innerHTML = top.map(t=>`<div class="tagchip${P2_TAG===t.tag?' on':''}" data-tag="${escHtml(t.tag)}"
+      title="${escHtml(t.tag)}：${t.today} 家涨停">${escHtml(t.tag)}</div>`).join('') +
+    `<div class="tagchip empty" title="自定义题材位">＋</div>`;
+  el.querySelectorAll('.tagchip[data-tag]').forEach(d=>{
+    d.onclick=()=>{
+      P2_TAG = P2_TAG===d.dataset.tag ? '' : d.dataset.tag;
+      renderP2Chips(); renderP2Ladder(); renderP2Board2();
+      toast(P2_TAG ? ('只看「'+P2_TAG+'」相关个股，再点一次取消') : '已取消题材筛选');
+    };
+  });
+  const em=el.querySelector('.tagchip.empty');
+  if(em) em.onclick=()=>toast('自定义题材位在原程序里可以录入，网页端暂无录入入口');
+}
+
 function renderP2(){
   const mode=subText('p2tab')||'题材历史';
+  renderP2Chips();
   mtxHead(document.getElementById('p2dates'));
   mtxBodyFit(document.getElementById('p2grid'),mode);
   /* 柱状图：当日题材涨停家数 TOP10，Y 轴跟着数据走（原程序这里是固定 120）
@@ -2229,7 +2312,7 @@ function renderP4(){
      题材梯队=按当日家数，市场梯队=按 5 日累计，市场情绪=按活跃天数 */
   mtxHead(document.getElementById('p4dates1'));
   mtxBody(document.getElementById('p4grid1'),11,'题材历史');
-  mtxHead(document.getElementById('p4dates2'));
+  mtxHead(document.getElementById('p4dates2'),true);
   mtxBody(document.getElementById('p4grid2'),11,subText('p4tab')||'题材梯队');
 }
 /* 每日涨停家数柱状图（P6/P8 共用）：labels/data 都截到最近 10 个交易日 */
@@ -2275,6 +2358,37 @@ function renderP6(){
   /* 上：每日涨停家数（真实）；下：板块 = 涨停原因归组后的题材，按当日家数降序。
      板块涨幅/主力净额/资金净额/热门板块这几列东财涨停池不给，一律「—」。 */
   dailyLimitChart(document.getElementById('p6cv1'));
+  /* 第二张图：近 5 个交易日全市场涨停家数（口径标在图左上）。
+     原程序这里画的是板块主力净额，本端点没有资金流，换成一个真实可算的量。 */
+  const cv2=document.getElementById('p6cv2');
+  if(cv2){
+    /* 用题材轮动端点逐日的「各题材涨停家数」求和得到全市场家数：
+       题材覆盖了当天几乎全部涨停（37/37 有归组），求和是可靠的；
+       某天一个题材都没取到就留 null，图会断开而不是画成 0。 */
+    const dates=(EXT.rotDates&&EXT.rotDates.length)?EXT.rotDates:DATES.slice();
+    const n=Math.min(5,dates.length);
+    const lab=dates.slice(-n).map(d=>(typeof _mmdd==='function'?_mmdd(d):d));
+    let vals=null;
+    if(EXT.rotThemes&&EXT.rotThemes.length){
+      vals=[];
+      for(let k=dates.length-n;k<dates.length;k++){
+        let sum=0, any=false;
+        EXT.rotThemes.forEach(t=>{
+          const v=_num((t.series||[])[k]);
+          if(v!=null){ sum+=v; any=true; }
+        });
+        vals.push(any?sum:null);
+      }
+    }
+    if(vals && vals.some(v=>v!=null)){
+      const mx=Math.max(1,...vals.filter(v=>v!=null));
+      /* 这块高度只有 120px 上下，刻度给 4 档就够；沿用 ytickScale 会挤成一片 */
+      const yt=[0,Math.round(mx/3),Math.round(mx*2/3),mx];
+      lineChart(cv2,{min:0,max:mx,yticks:yt,labels:lab,
+        padL:26,padR:18,padB:16,plotTop:12,
+        series:[{color:'#FF6EC7',data:vals,valLabel:true}]});
+    }
+  }
   const el=document.getElementById('p6tb'); if(!el) return;
   const list=themeList().slice().sort((a,b)=>b.today-a.today).slice(0,12);
   if(!list.length){ el.innerHTML=emptyRow('没有取到题材归组'); return; }
@@ -2336,17 +2450,22 @@ let HOT=["创业板指午后跌幅扩大收跌4.48%，市场放量近4000亿元"
 function renderP7(){
   /* 左栏上区：快讯（NEWS 带阅读量+日期）+ 热榜标题（HOT，没有阅读量就留「—」，
      不编数字）。两组都来自同一份内嵌样例，只做补齐，避免下面空出半屏。 */
+  /* 原程序这张表是「编号 / 标题 / 热度 / 日期」四列（前面没有编号，是行内序号），
+     热度在右、日期再右 —— 旧版把日期并进标题行，列头和内容对不上。 */
+  let idx=0;
   const feed=NEWS.map(n=>
     `<div class="it" style="display:flex;gap:8px">
+       <span class="c-gray" style="flex:0 0 18px">${++idx}</span>
        <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${n[0]}</span>
-       <span class="c-up" style="flex:0 0 60px;text-align:right">${n[1]}</span>
-       <span class="c-gray" style="flex:0 0 70px;text-align:right">${n[2]}</span>
+       <span class="c-up" style="flex:0 0 56px;text-align:right">${n[1]}</span>
+       <span class="c-gray" style="flex:0 0 68px;text-align:right">${n[2]}</span>
      </div>`)
     .concat(HOT.map(x=>
     `<div class="it" style="display:flex;gap:8px">
+       <span class="c-gray" style="flex:0 0 18px">${++idx}</span>
        <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${x}</span>
-       <span class="c-gray" style="flex:0 0 60px;text-align:right">—</span>
-       <span class="c-gray" style="flex:0 0 70px;text-align:right">热榜</span>
+       <span class="c-gray" style="flex:0 0 56px;text-align:right">—</span>
+       <span class="c-gray" style="flex:0 0 68px;text-align:right">热榜</span>
      </div>`)).join('');
   document.getElementById('p7feed').innerHTML=feed;
   /* 下区按子标签换内容：潜力题材=涨停题材榜，头条=快讯，热榜=纯标题 */
@@ -2395,49 +2514,31 @@ function renderP7(){
   }
 }
 function renderP9(){
-  /* 左表：原程序是问财人气榜的分时排名，网页端没有那个源，
-     退回「涨停池按成交额排」—— 成交额是当天资金最真实的注意力指标，
-     列名仍是「个股热度」，行里给的是成交额，悬停说明了口径。 */
-  const el=document.getElementById('p9tb');
-  if(el){
-    const rows=ztView().filter(r=>r.amount!=null).sort((a,b)=>b.amount-a.amount).slice(0,30);
-    const list=rows.length?rows:ztView().sort((a,b)=>b.boards-a.boards).slice(0,30);
-    el.innerHTML=list.length?list.map((r,i)=>rowHTML([
-      td(i+1,'no','width:10%'),
-      td(r.code,'cd','width:22%'),
-      td(r.name,'nm','width:24%'),
-      td(pctStr(r.ret),'','width:22%;color:'+pctColor(r.ret)),
-      td(r.amount!=null?yi(r.amount):'—','f','width:22%')
-    ])).join(''):emptyRow('没有涨停名单');
-  }
-  /* 右栏跟着子标签换内容（早前不论点哪个标签都只渲染 HOT，
-     等于三个标签一个样，是假交互）：
-       今日潜力题材 → 涨停原因归组的题材榜；
-       今日头条     → NEWS（带阅读量与日期的快讯）；
-       同花顺热榜   → HOT（纯标题热榜）。 */
-  const box=document.getElementById('p9hot');
-  if(box){
-    const t=subText('p9t')||'今日潜力题材';
-    if(t==='今日潜力题材'){
-      const list=themeList().slice().sort((a,b)=>b.today-a.today).slice(0,12);
-      box.innerHTML=list.length?list.map((r,i)=>
-        `<div class="it"><span class="c-gray" style="margin-right:6px">${i+1}</span>${r.tag}
-           <span class="c-up" style="margin-left:8px">${r.today} 家涨停</span>
-           <span class="c-gray" style="margin-left:8px">${r.status||''}</span></div>`).join('')
-        :'<div class="it c-gray">没有取到题材归组</div>';
-    }else if(t==='今日头条'){
-      box.innerHTML=NEWS.map((n,i)=>
-        `<div class="it" style="display:flex;gap:8px">
-           <span class="c-gray" style="flex:0 0 16px">${i+1}</span>
-           <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${n[0]}</span>
-           <span class="c-up" style="flex:0 0 60px;text-align:right">${n[1]}</span>
-           <span class="c-gray" style="flex:0 0 70px;text-align:right">${n[2]}</span>
-         </div>`).join('');
-    }else{
-      box.innerHTML=HOT.map((t,i)=>
-        `<div class="it"><span class="c-gray" style="margin-right:6px">${i+1}</span>${t}</div>`).join('');
-    }
-  }
+  /* 原程序「排行榜」= 独立小窗「人气排行榜」：开盘啦 / 同花顺 两个来源，
+     表 编号 / 股票代码 / 股票名称 / 排名变化 / 涨幅。
+     这套端点里没有开盘啦/同花顺的人气榜，只有涨停池与成交额榜 ——
+     所以：名次用当日成交额排（资金注意力最接近的代理），
+     「排名变化」真的算不出来（需要昨日同一口径的名次），一律显示「—」，
+     不拿连板数变化之类的东西冒充。口径写在表头上方的提示行里。 */
+  const el=document.getElementById('p9tb'); if(!el) return;
+  const mode=subText('p9t')||'开盘啦';
+  const all=ztView();
+  /* 两个来源给不同的排序代理：开盘啦看资金（成交额），同花顺看情绪（连板+涨幅） */
+  const rows=(mode==='同花顺'
+      ? all.slice().sort((a,b)=>(b.boards-a.boards)||((b.ret||0)-(a.ret||0))||(b.amount||0)-(a.amount||0))
+      : all.slice().sort((a,b)=>(b.amount||0)-(a.amount||0))).slice(0,30);
+  const note=document.getElementById('p9note');
+  if(note) note.textContent = mode==='同花顺'
+    ? '同花顺人气榜未接入：本表按 连板高度 → 涨幅 排序（情绪强度代理），排名变化无法计算'
+    : '开盘啦人气榜未接入：本表按 成交额 排序（资金注意力代理），排名变化无法计算';
+  if(!rows.length){ el.innerHTML=emptyRow('当日没有涨停名单'); return; }
+  el.innerHTML=rows.map((r,i)=>rowHTML([
+    td(i+1,'no','width:8%'),
+    td(r.code,'cd','width:20%'),
+    td(r.name,'nm','width:24%'),
+    td('—','','width:22%'),
+    td(pctStr(r.ret),'f','width:26%;text-align:right;color:'+pctColor(r.ret))
+  ])).join('');
 }
 
 /* ==========================================================================
@@ -2605,6 +2706,16 @@ function ztView(){
   });
 }
 /* 炸板池：T0.zb = [代码,名称,涨幅,开板次数,首封时间] */
+/* 一字板：首次封板 = 最后封板，且发生在 09:30 之前（含竞价 09:25 封板）。
+   端点不带开盘价，所以只能从封板时间戳判；判据写在这里，别在页面里散着写。 */
+function isYiZi(r){
+  /* 端点给的是 HH:MM:SS，比到分钟即可：同一次封板首末时间分钟相同 */
+  const f=String(r.first||'').slice(0,5), l=String(r.last||'').slice(0,5);
+  if(!/^\d{2}:\d{2}$/.test(f)) return false;
+  if(l && l!==f) return false;
+  return f<='09:30';
+}
+
 function zbView(){
   return (T0.zb||[]).map(s=>({
     code:_str(s[0]), name:_str(s[1]), ret:_num(s[2]),
@@ -2697,8 +2808,9 @@ function themeList(){
 function renderP2Ladder(){
   const el=document.getElementById('p2rt1'); if(!el) return;
   const t=subText('p2lb')||'首板';
-  const want={'首板':1,'二板':2,'三板':3,'四板':4,'更高':99}[t]||1;
-  const rows=ztView().filter(r=>want===99?r.boards>=5:r.boards===want);
+  const want={'涨停':0,'首板':1,'二板':2,'三板':3,'四板':4,'更高':99}[t];
+  let rows=ztView().filter(r=>want===99?r.boards>=5:(want===0?r.boards>=1:r.boards===want));
+  if(P2_TAG) rows=rows.filter(r=>String(r.reason).includes(P2_TAG)||String(r.sector)===P2_TAG);
   if(!rows.length){ el.innerHTML=emptyRow('当日无 '+t+' 个股'); return; }
   rows.sort((a,b)=>String(a.first).localeCompare(String(b.first)));
   el.innerHTML=rows.map((r,i)=>rowHTML([
@@ -2771,7 +2883,10 @@ function renderP3(){
   const el=document.getElementById('p3main'); if(!el) return;
   const mode=subText('p3c1')||'涨停';
   let rows;
-  if(mode==='炸板')      rows=zbView();
+  /* 「一字」= 开盘即封死：首次=最后封板时间、且在 09:30 前（含竞价封板）。
+     端点没有开盘价，只能从封板时间戳判，判据写在 isYiZi 里。 */
+  if(mode==='一字')      rows=ztView().filter(isYiZi);
+  else if(mode==='炸板')  rows=zbView();
   else if(mode==='跌停') rows=lossView(['跌停']);
   else if(mode==='大面') rows=lossView(['高标跌停','连板断板']);
   else if(mode==='竞价') rows=aucView();
@@ -2955,10 +3070,13 @@ document.addEventListener('DOMContentLoaded',()=>{
       const t=b.textContent.trim();
       if(t.indexOf('刷新')>=0){ refreshData(); toast('正在重新取数…'); }
       else if(t.indexOf('清除')>=0) toast('缓存按业务日存在后端，这里不单独清');
+      else if(t.indexOf('标记')>=0) toast('标记写的是通达信板块/自选文件，只有本地 exe 能做；网页版只做展示');
       else if(t.indexOf('导出')>=0||t.indexOf('导入')>=0)
         toast('这一项要写通达信板块文件，只有本地 exe 能做；网页版不做');
     };
   });
+  const pc=document.getElementById('p3color');
+  if(pc) pc.onclick=()=>toast('标记颜色在原程序里可改色，网页端固定为紫色');
   let rz=null;
   window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(renderAll,120);});
   /* 父容器尺寸变化即重绘：canvas 被钉成整数 CSS 尺寸后不再自动跟随，
@@ -3125,8 +3243,17 @@ function applyBootstrap(j){
 }
 /* 静态骨架里写死的日期跟着业务日走（只改纯文本节点，不动结构） */
 function syncStaticDate(){
+  /* 静态骨架里的日期是按原程序 12-04 那一版画的，数据一换就对不上：
+     - 右上梯队表上方的粉色日期写的是 2026-11-30（原程序里也是这版快照）
+     - 左栏「开始时间」写的是 2026-11-05，但端点只回 10 个交易日
+     两处都跟着真实数据走：结束日=TODAY，开始日=序列首日，
+     否则界面上会出现「开始时间 11-05 / 图上第一根柱子 11-23」这种自相矛盾。 */
+  const first = (DATES && DATES.length) ? DATES[0] : null;
   document.querySelectorAll('span,div').forEach(el=>{
-    if(!el.children.length && el.textContent.trim()==='2026-12-04') el.textContent = TODAY;
+    if(el.children.length) return;
+    const t = el.textContent.trim();
+    if(t === '2026-12-04' || t === '2026-11-30') el.textContent = TODAY;
+    else if(t === '2026-11-05' && first) el.textContent = first;
   });
 }
 /* 轻提示：做不到的功能（通达信导入、导出、清缓存）如实说一句，不留哑按钮 */
