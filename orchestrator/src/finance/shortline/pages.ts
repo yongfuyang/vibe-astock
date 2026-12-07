@@ -78,10 +78,12 @@ export const SHORTLINE_PAGE_QUERIES: Record<string, PageQueryDef> = {
     title: "龙头挖掘 · 完整复刻",
     intent: "longtou 原单页要的盘面事实、连板天梯与情绪周期，按同一业务日给一屏",
     needsContext: true,
+    // userArgs 放开 date：复刻页顶部的「结束时间 ◀ ▶」是真控件，换业务日要能重取这一天。
+    // 不声明白名单的话 pickUserArgs 会把 date 丢掉，页面看着能翻、数据不动。
     blocks: [
-      { id: "facts", title: "盘面事实", endpoint: "cn_shortline_facts", injectContext: true, injectAs: { date: "date" } },
-      { id: "ladder", title: "连板天梯", endpoint: "cn_shortline_board_ladder", injectContext: true, injectAs: { date: "date" } },
-      { id: "cycle", title: "情绪周期", endpoint: "cn_shortline_cycle", injectContext: true, injectAs: { date: "date" } },
+      { id: "facts", title: "盘面事实", endpoint: "cn_shortline_facts", injectContext: true, injectAs: { date: "date" }, userArgs: DATE_ONLY },
+      { id: "ladder", title: "连板天梯", endpoint: "cn_shortline_board_ladder", injectContext: true, injectAs: { date: "date" }, userArgs: DATE_ONLY },
+      { id: "cycle", title: "情绪周期", endpoint: "cn_shortline_cycle", injectContext: true, injectAs: { date: "date" }, userArgs: DATE_ONLY },
     ],
   },
 
@@ -98,9 +100,9 @@ export const SHORTLINE_PAGE_QUERIES: Record<string, PageQueryDef> = {
     intent: "复刻页的题材树、首板名单与成交额榜；题材轮动太慢，单独放在 longtou_rotation",
     needsContext: true,
     blocks: [
-      { id: "themes", title: "题材树", endpoint: "cn_shortline_themes", injectContext: true, injectAs: { date: "date" } },
-      { id: "firstboard", title: "首板名单", endpoint: "cn_shortline_firstboard", injectContext: true, injectAs: { date: "date" } },
-      { id: "turnover", title: "成交额榜", endpoint: "cn_shortline_turnover_top", injectContext: true, injectAs: { date: "date" } },
+      { id: "themes", title: "题材树", endpoint: "cn_shortline_themes", injectContext: true, injectAs: { date: "date" }, userArgs: DATE_ONLY },
+      { id: "firstboard", title: "首板名单", endpoint: "cn_shortline_firstboard", injectContext: true, injectAs: { date: "date" }, userArgs: DATE_ONLY },
+      { id: "turnover", title: "成交额榜", endpoint: "cn_shortline_turnover_top", injectContext: true, injectAs: { date: "date" }, userArgs: DATE_ONLY },
     ],
   },
 
@@ -114,7 +116,7 @@ export const SHORTLINE_PAGE_QUERIES: Record<string, PageQueryDef> = {
     intent: "题材在最近 5 个交易日里的涨停家数、名次与延续性，喂给复刻页的矩阵",
     needsContext: true,
     blocks: [
-      { id: "rotation", title: "题材轮动", endpoint: "cn_shortline_theme_rotation", injectContext: true, injectAs: { date: "date" } },
+      { id: "rotation", title: "题材轮动", endpoint: "cn_shortline_theme_rotation", injectContext: true, injectAs: { date: "date" }, userArgs: DATE_ONLY },
     ],
   },
 

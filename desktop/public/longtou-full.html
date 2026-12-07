@@ -181,8 +181,24 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
 
 .dw{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .dw .k{color:var(--sub)}
-.dw .ar{color:var(--txt3);font-size:10px;cursor:pointer;padding:0 1px}
-.dw .v{color:var(--txt2);min-width:72px;text-align:center}
+.dw .ar{color:var(--txt3);font-size:10px;cursor:pointer;padding:0 1px;position:relative}
+/* 箭头热区放大到 ±4/±7：10px 的字形直接点很难中，但加 padding 会把整条
+   工具条撑宽（原程序这排是定宽排布），所以用伪元素往外扩、不占布局。 */
+.dw .ar::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bottom:-7px}
+.dw .ar:hover{color:#FFF}
+.dw .v{color:var(--txt2);min-width:72px;text-align:center;cursor:pointer}
+.dw .v:hover{color:#FFF;text-decoration:underline dotted}
+
+/* P1 的 ◀▶ 是 0×0 的 border 三角，热区只有 5×10；包一层 18×18 的透明按钮，
+   三角自己仍在原坐标（差 6/5 由 .dtnav .tri 的偏移补回来）。 */
+.dtnav{position:absolute;width:18px;height:18px;cursor:pointer;border-radius:3px}
+.dtnav:hover{background:rgba(255,255,255,.10)}
+.dtnav .tri{left:6px;top:5px}
+
+/* 日期选择框：原生日历的输入框，贴在日期下方 */
+.dtin{position:fixed;z-index:900;height:26px;padding:0 6px;border-radius:3px;
+  background:#1E1F22;border:1px solid #5F7CF1;color:var(--txt);font-size:12px;
+  font-family:inherit;color-scheme:dark}
 
 /* 子标签：激活态为 2px 蓝下划线 */
 .subtab{color:var(--txt);cursor:pointer;position:relative;white-space:nowrap;line-height:1}
@@ -403,16 +419,20 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
                    因为 104 是「箭头+日期」的合计宽度，日期本体只有 76）。 -->
             <span style="position:absolute;left:434px;top:14px;font-size:12px;line-height:12px;
                          color:var(--c-fuchsia)">开始时间：</span>
-            <i class="tri l" style="left:504px;top:13px"></i>
-            <span style="position:absolute;left:532px;top:13px;font-size:14px;line-height:11px;
-                         color:var(--txt)">2026-11-05</span>
-            <i class="tri r" style="left:630px;top:13px"></i>
+            <span class="dtnav" data-arrow="start:-1" style="left:498px;top:8px" title="前一个交易日">
+              <i class="tri l"></i></span>
+            <span data-date="start" style="position:absolute;left:532px;top:13px;font-size:14px;line-height:11px;
+                         color:var(--txt);cursor:pointer">2026-11-05</span>
+            <span class="dtnav" data-arrow="start:1" style="left:624px;top:8px" title="后一个交易日">
+              <i class="tri r"></i></span>
             <span style="position:absolute;left:664px;top:11px;font-size:12px;line-height:12px;
                          color:var(--c-fuchsia)">结束时间：</span>
-            <i class="tri l" style="left:734px;top:13px"></i>
-            <span style="position:absolute;left:762px;top:13px;font-size:14px;line-height:11px;
-                         color:var(--txt)">2026-12-04</span>
-            <i class="tri r" style="left:860px;top:13px"></i>
+            <span class="dtnav" data-arrow="end:-1" style="left:728px;top:8px" title="前一个交易日">
+              <i class="tri l"></i></span>
+            <span data-date="end" style="position:absolute;left:762px;top:13px;font-size:14px;line-height:11px;
+                         color:var(--txt);cursor:pointer">2026-12-04</span>
+            <span class="dtnav" data-arrow="end:1" style="left:854px;top:8px" title="后一个交易日">
+              <i class="tri r"></i></span>
           </div>
 
           <!-- 上图表 283px（y=90..372）。复选框行 y=95..110 属面板，故 canvas 下移 24
@@ -483,7 +503,7 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
                           → 相对 left=12 / 70 / 129 / 186，文字 ink y=93..104（top=36）
                    导出自定义 文字白 bbox x=1128..1195 y=95..106，字号 12px -->
             <div style="flex:0 0 63px;height:63px;position:relative;background:var(--bg)">
-              <div style="position:absolute;left:31px;top:10px;color:#FE1492;
+              <div data-date="today" style="position:absolute;left:31px;top:10px;color:#FE1492;
                           font-size:11px;line-height:8px;letter-spacing:0">2026-11-30</div>
               <!-- 徽章：21x15 椭圆，#FF69B4，内部蓝色数字（非白字） -->
               <div class="bdg" style="left:40px">13</div>
@@ -587,7 +607,7 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
             <div class="vsep"></div>
             <div class="btn" style="height:20px">清除缓存</div>
             <div class="btn" style="height:20px">刷新列表</div>
-            <div style="margin-left:auto;color:var(--txt2)">2026-12-04</div>
+            <div data-date="today" style="margin-left:auto;color:var(--txt2)">2026-12-04</div>
           </div>
           <div class="gap-bg" style="flex:0 0 46px;height:46px"></div>
           <div class="col" style="flex:234 1 0">
@@ -667,7 +687,7 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
               <span style="width:12px;height:12px;border-radius:2px;background:#B45CF0;display:inline-block"></span>
               <span class="c-white">标记颜色</span>
             </div>
-            <div class="dw"><span class="v" style="min-width:78px;text-align:center">2026-12-04</span></div>
+            <div class="dw"><span class="v" data-date="today" style="min-width:78px;text-align:center">2026-12-04</span></div>
             <div class="btn" style="height:20px" data-act="开始标记">开始标记</div>
             <div class="btn" style="height:20px" data-act="清除标记">清除标记</div>
             <div style="margin-left:auto;display:flex;align-items:center;gap:14px">
@@ -741,7 +761,7 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
           <div class="subtab" data-g="p4tab">市场梯队</div>
           <div class="subtab" data-g="p4tab">市场情绪</div>
           <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
-            <span style="color:var(--txt2)">2026-12-04</span>
+            <span data-date="today" style="color:var(--txt2);cursor:pointer">2026-12-04</span>
             <div class="btn" style="height:20px">刷新列表</div>
             <div class="btn" style="height:20px">清除缓存</div>
           </div>
@@ -796,10 +816,10 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
           <div class="subtab on" data-g="p6t">精选</div>
           <div class="subtab" data-g="p6t">活跃</div>
           <!-- 原程序顺序：日期(可翻) → 刷新列表 → 区间统计起止 → 导入通达信 -->
-          <div class="dw"><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
+          <div class="dw"><span class="ar" data-arrow="today:-1">◀</span><span class="v" data-date="today">2026-12-04</span><span class="ar" data-arrow="today:1">▶</span></div>
           <div class="btn" style="height:20px">刷新列表</div>
-          <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
-          <div class="dw"><span class="k">结束时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
+          <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar" data-arrow="start:-1">◀</span><span class="v" data-date="start">2026-12-04</span><span class="ar" data-arrow="start:1">▶</span></div>
+          <div class="dw"><span class="k">结束时间：</span><span class="ar" data-arrow="end:-1">◀</span><span class="v" data-date="end">2026-12-04</span><span class="ar" data-arrow="end:1">▶</span></div>
           <div style="margin-left:auto;display:flex;align-items:center">
               <div class="btn pri" style="height:24px;border-top-right-radius:0;border-bottom-right-radius:0">导入通达信</div>
               <div class="btn pri" style="height:24px;width:18px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid rgba(0,0,0,.25)">▾</div>
@@ -894,10 +914,10 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
         <div style="flex:0 0 30px;height:30px;display:flex;align-items:center;gap:16px;padding:0 10px">
           <div class="subtab on" data-g="p8t">精选</div>
           <div class="subtab" data-g="p8t">活跃</div>
-          <span style="color:var(--txt2)">2026-12-04</span>
+          <span data-date="today" style="color:var(--txt2);cursor:pointer">2026-12-04</span>
           <div class="vsep"></div>
-          <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
-          <div class="dw"><span class="k">结束时间：</span><span class="ar">◀</span><span class="v">2026-12-04</span><span class="ar">▶</span></div>
+          <div class="dw"><span class="k">区间统计　开始时间：</span><span class="ar" data-arrow="start:-1">◀</span><span class="v" data-date="start">2026-12-04</span><span class="ar" data-arrow="start:1">▶</span></div>
+          <div class="dw"><span class="k">结束时间：</span><span class="ar" data-arrow="end:-1">◀</span><span class="v" data-date="end">2026-12-04</span><span class="ar" data-arrow="end:1">▶</span></div>
           <div class="btn" style="height:20px">刷新列表</div>
           <div style="margin-left:auto;display:flex;align-items:center">
               <div class="btn pri" style="height:24px;border-top-right-radius:0;border-bottom-right-radius:0">导入通达信</div>
@@ -958,8 +978,8 @@ html,body{width:100%;height:100%;background:#111214;overflow:hidden;
           <div style="flex:0 0 30px;height:30px;display:flex;align-items:center;gap:14px;padding:0 10px">
             <div class="dw"><span class="k">连板高度</span><span class="ar">▾</span></div>
             <div style="margin-left:auto;display:flex;align-items:center;gap:14px">
-              <div class="dw"><span class="k">开始时间：</span><span class="ar">◀</span><span class="v" id="p10start">2026-11-05</span><span class="ar">▶</span></div>
-              <div class="dw"><span class="k">结束时间：</span><span class="ar">◀</span><span class="v" id="p10end">2026-12-04</span><span class="ar">▶</span></div>
+              <div class="dw"><span class="k">开始时间：</span><span class="ar" data-arrow="start:-1">◀</span><span class="v" id="p10start" data-date="start">2026-11-05</span><span class="ar" data-arrow="start:1">▶</span></div>
+              <div class="dw"><span class="k">结束时间：</span><span class="ar" data-arrow="end:-1">◀</span><span class="v" id="p10end" data-date="end">2026-12-04</span><span class="ar" data-arrow="end:1">▶</span></div>
               <span class="p7ttl" id="p10today">2026-12-04</span>
             </div>
           </div>
@@ -1435,6 +1455,9 @@ function dualChart(cv,opt){
          连板家数不可能长期大于涨停家数，而跌停家数可以。
    ========================================================================== */
 let TODAY="2026-12-04";
+/* 日期控件的状态（声明放在全局量这一节，避免 applyBootstrap 早于声明执行时踩 TDZ）：
+     start = 图表窗口左界（null 表示用序列首日），busy = 换日请求进行中 */
+let DT={start:null,busy:false};
 let T0={
   date:TODAY,
   /* 计数取自 tdx_screener 的 meta.total（接口权威值，非人工统计） */
@@ -2114,9 +2137,10 @@ function renderFail(mode){
       td(s[0],'cd f','width:13%')
     ]);
   }).join('');
-  /* 绿色计数文字同步 */
+  /* 绿色计数文字同步：0 只 ≠ 没取到。盘中看今天时 facts 可能整块缺席，
+     此时 pool 也是空的，写「(0)」等于告诉用户「昨天二板全晋级了」——那是假结论。 */
   const g=document.getElementById('failCnt');
-  if(g) g.textContent=`${TODAY.slice(5)} 昨日二板晋级失败的股票(${pool.length})`;
+  if(g) g.textContent=`${TODAY.slice(5)} 昨日二板晋级失败的股票(${pool.length||(T0.factsOk===false?'—':0)})`;
 }
 /* --- P1 图表真实曲线：数值由两种独立测量交叉校验后取中 ---
      [1] 折线外推法：数据点间距 37~38px、标签宽仅 5~17px 且水平居中，
@@ -2189,10 +2213,15 @@ function renderP1(){
      - 三条序列由 buildP1Series() 生成（21 天缓存 + 当日实时值）
      - Y 轴上限只由「主序列」（涨停数量）决定，这正好解释了原图为何
        绿色峰值 441 会冲出轴顶 429 —— 轴是按第一条序列定的，不是按全量。
-       历史缓存里红序列最大值就是 429，故本次仍然渲染出与原图一致的轴。 */
+       历史缓存里红序列最大值就是 429，故本次仍然渲染出与原图一致的轴。
+     - 「开始时间」把上面的 x 轴左界裁到用户选的日期（winRange），
+       端点给的是固定长度的历史窗口，裁剪只改视图、不改口径。 */
   const S=buildP1Series();
   const t1=document.getElementById('c1'), t2=document.getElementById('c2');
   if(!t1||!t2) return;
+  const [i0,i1]=winRange();
+  const lab=DATES.slice(i0,i1+1);
+  const cut=a=>a?a.slice(i0,i1+1):a;
 
   /* 图例勾选态 → 序列开关。原程序 7 个复选框各自独立，
      这里让它们真正生效：勾上才画线，取消即移除。 */
@@ -2211,13 +2240,13 @@ function renderP1(){
      故图上只有当日一个孤点（不连线），见 buildP1Series 的 tail() 说明。 */
   const LEG={lbr:'#FE00FE', zt:'#FE0000', sb:'#FE7F50', zb:'#9270DA',
              lb:'#00FEFE', lhg:'#FEA400', dt:'#007F00'};
-  if(on('zt'))  series1.push({color:LEG.zt, data:S.r,  valLabel:true});
-  if(on('dt'))  series1.push({color:LEG.dt, data:S.g,  valLabel:true});
-  if(on('lbr')) series1.push({color:LEG.lbr,data:S.lbr,valLabel:true});
-  if(on('sb'))  series1.push({color:LEG.sb, data:S.sb, valLabel:true});
-  if(on('zb'))  series1.push({color:LEG.zb, data:S.zb, valLabel:true});
-  if(on('lb'))  series1.push({color:LEG.lb, data:S.lb, valLabel:true});
-  if(on('lhg')) series1.push({color:LEG.lhg,data:S.lhg,valLabel:true});
+  if(on('zt'))  series1.push({color:LEG.zt, data:cut(S.r),  valLabel:true});
+  if(on('dt'))  series1.push({color:LEG.dt, data:cut(S.g),  valLabel:true});
+  if(on('lbr')) series1.push({color:LEG.lbr,data:cut(S.lbr),valLabel:true});
+  if(on('sb'))  series1.push({color:LEG.sb, data:cut(S.sb), valLabel:true});
+  if(on('zb'))  series1.push({color:LEG.zb, data:cut(S.zb), valLabel:true});
+  if(on('lb'))  series1.push({color:LEG.lb, data:cut(S.lb), valLabel:true});
+  if(on('lhg')) series1.push({color:LEG.lhg,data:cut(S.lhg),valLabel:true});
 
   /* Y 轴量程：
      原程序（以及原图）的轴顶恒由「涨停数量」决定 = 429，所以绿色峰值 441
@@ -2228,23 +2257,23 @@ function renderP1(){
      null 必须先过滤再取 max —— Math.max 会把 null 当 0。 */
   const peak=arr=>{let m=-Infinity;arr.forEach(v=>{if(v!=null&&isFinite(v)&&v>m)m=v;});return m;};
   let yMax;
-  if(on('zt')) yMax=Math.max(1,peak(S.r));
+  if(on('zt')) yMax=Math.max(1,peak(cut(S.r)));
   else {
     const flat=[];
     series1.forEach(sr=>sr.data.forEach(v=>{if(v!=null&&isFinite(v))flat.push(v);}));
     yMax=Math.max(1,...(flat.length?flat:[1]));
   }
   lineChart(t1,{min:0,max:yMax,
-    yticks:ytickScale(yMax),labels:DATES,
+    yticks:ytickScale(yMax),labels:lab,
     padL:32,padR:8,plotTop:17,axisY:238,xOver:5,xEnd:4,
     dataX0:50,dataX1:843,tickRX:25,tickColor:'#C0C0C1',labelDX:1,
     series:series1});
 
   const series2=[];
-  if(on('xq')) series2.push({color:'#00BEFE',data:S.b,valLabel:true});
-  series2.push({color:'#FEFF00',data:DATES.map(()=>0),labelOnly:true,tag:true,marker:'circle'});
+  if(on('xq')) series2.push({color:'#00BEFE',data:cut(S.b),valLabel:true});
+  series2.push({color:'#FEFF00',data:lab.map(()=>0),labelOnly:true,tag:true,marker:'circle'});
   lineChart(t2,{min:-100,max:100,
-    yticks:[100,66,33,0,-33,-66,-100],labels:DATES,
+    yticks:[100,66,33,0,-33,-66,-100],labels:lab,
     padL:38,padR:4,plotTop:5,axisY:244,xOver:5,xEnd:4,
     dataX0:57,dataX1:843,tickRX:31,tickColor:'#C0C0C1',labelDX:1,
     zeroLine:{color:'#A5CE26',y:124,x0:60,x1:840},
@@ -2387,9 +2416,12 @@ function renderP4(){
 function dailyLimitChart(cv,color){
   if(!cv) return;
   const S=buildP1Series();
-  const n=Math.min(10,S.r.length);
-  const data=S.r.slice(-n);
-  const labels=DATES.slice(-n);
+  /* 没选「开始时间」→ 与原程序一致只看最近 10 个交易日；
+     选了 → 按起止区间画（这两根轴就是「区间统计」的窗口）。 */
+  const [i0,i1]=winRange();
+  const from = DT.start ? i0 : Math.max(i0, i1-9);
+  const data=S.r.slice(from,i1+1);
+  const labels=DATES.slice(from,i1+1);
   const mx=Math.max(4,...data.filter(v=>v!=null&&isFinite(v)));
   barChart(cv,{min:0,max:mx,
     yticks:ytickScale(mx),
@@ -2660,14 +2692,15 @@ function renderThemeBoard(el,limit){
    数据全部来自 buildP1Series()（市场梯队历史还原）+ 当日涨停池，没有新编指标。 */
 function renderP10(){
   const S=buildP1Series();
-  const lab=DATES.slice();
+  const lab=winSlice(DATES);
+  const cut=a=>a?a.slice(winRange()[0],winRange()[1]+1):a;
   /* 上图：勾选框决定画哪几条，Y 轴取当前勾选序列的峰值（不固定 1200）。 */
   const DEF=[['涨停数量',S.r,'#FF3B3B'],['连板数量',S.lb,'#FFA400'],
              ['三板数量',S.sb,'#FFD400'],['炸板数量',S.zb,'#00BEFE'],
              ['连板成功率',S.lbr,'#B47CFF'],['连板高度',S.lhg,'#2ECC40']];
   const picked=DEF.filter(d=>chkOn(d[0]));
   const use=picked.length?picked:[DEF[0]];
-  const series=use.map(d=>({color:d[2],data:d[1],valLabel:true}));
+  const series=use.map(d=>({color:d[2],data:cut(d[1]),valLabel:true}));
   let mx=1;
   series.forEach(s=>s.data.forEach(v=>{ if(v!=null&&isFinite(v)) mx=Math.max(mx,v); }));
   lineChart(document.getElementById('p10cv1'),{min:0,max:mx,yticks:ytickScale(mx),
@@ -2678,16 +2711,17 @@ function renderP10(){
     if(chkOn('短线情绪')){
       lineChart(cv2,{min:-100,max:100,yticks:[-100,-66,-33,0,33,66,100],
         labels:lab,padL:44,padR:14,padB:20,zeroLine:{color:'#A5CE26'},
-        series:[{color:'#00B0FF',data:S.b,valLabel:true}]});
+        series:[{color:'#00B0FF',data:cut(S.b),valLabel:true}]});
     }else{
       const c=cv2.getContext('2d');
       c.clearRect(0,0,cv2.width,cv2.height);
     }
   }
-  /* 日期口径：开始日=序列首日，结束日=当日（原程序是可翻的起止控件） */
+  /* 日期口径：开始日=窗口左界（默认序列首日），结束日=业务日。
+     数值本体由 syncDateUI() 统一刷（它们都挂了 data-date），这里只兜一遍 id。 */
   const s1=document.getElementById('p10start'), e1=document.getElementById('p10end'),
         t1=document.getElementById('p10today'), d1=document.getElementById('p10date');
-  if(s1&&DATES.length) s1.textContent=DATES[0];
+  if(s1&&DATES.length) s1.textContent = DT.start || isoOfMmdd(DATES[0]);
   if(e1) e1.textContent=TODAY;
   if(t1) t1.textContent=TODAY;
   if(d1) d1.textContent=TODAY;
@@ -2744,7 +2778,7 @@ function renderP10Fail(mode){
       td(s[0],'cd f','width:13%')
     ]);
   }).join('')||emptyRow('当日没有炸板股');
-  if(cnt) cnt.textContent=`${TODAY.slice(5)} 昨日二板晋级失败的股票(${pool.length})`;
+  if(cnt) cnt.textContent=`${TODAY.slice(5)} 昨日二板晋级失败的股票(${pool.length||(T0.factsOk===false?'—':0)})`;
 }
 function renderP12(){
   /* 迷你看盘 = 原程序点该标签后弹出的浮动小窗「人气排行榜」。
@@ -3279,13 +3313,18 @@ function _reasonText(v){
   return _str(v).split(/[+.]/).map(x=>x.trim()).filter(Boolean).join('.');
 }
 function _mmdd(day){ return day && day.length>=10 ? day.slice(5) : day; }
-function buildLongtouBootstrap(page){
+function buildLongtouBootstrap(page, wantDay){
   const facts=_obj(_blockResult(page,'facts'));
   const ladder=_blockResult(page,'ladder');
   const cycle=_blockResult(page,'cycle');
   const ladderBody=_obj(ladder && ladder.ladder);
   const levels=_arr(ladderBody.levels);
-  const day=_str(_obj(page && page.context).review_date) || _str(facts.date) || TODAY;
+  /* 业务日的优先级：facts.date（这一屏数据自己的日期）> 用户点的那天（wantDay）
+     > context.review_date（上下文默认日）> 内嵌快照。
+     用户翻到 12-03 时上下文仍是「最近交易日 12-04」，按 context 取会把 12-03 的
+     数据贴上 12-04 的标题；而看今天盘中时 facts.date 又常常缺席，得靠 wantDay 顶住，
+     否则页面标题会自己跳回上一个交易日。 */
+  const day=_str(facts.date) || _str(wantDay) || _str(_obj(page && page.context).review_date) || TODAY;
 
   const events=_arr(_obj(facts.events).events).map(_obj);
   const retByCode=new Map();
@@ -3329,8 +3368,15 @@ function buildLongtouBootstrap(page){
 
   const series=_arr(_obj(cycle && cycle.cycle).series).map(_obj);
   const dates=series.map(x=>_str(x.date)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));
-  const hist=dates.length ? series.slice(0,-1) : [];
-  const histOf=pick=>hist.map(x=>{ try{ return pick(x); }catch(e){ return null; } });
+  /* 周期序列是「已收盘的交易日」序列：看今天盘中时它通常还停在昨天。
+     这时把「今天」追加成末点，历史取整段（而不是丢掉最后一格），
+     末点的值由 buildP1Series 用当日实时快照补 —— 图和标题才对齐。 */
+  const want=_mmdd(day);
+  const seriesEnd=_str(dates[dates.length-1]);
+  const appendToday=!!want && (!seriesEnd || seriesEnd!==want);
+  const histSeries=appendToday ? series : series.slice(0,-1);
+  const hist=histSeries;
+  const histOf=pick=>histSeries.map(x=>{ try{ return pick(x); }catch(e){ return null; } });
   const nulls=hist.map(()=>null);
   const histR=histOf(x=>_num(x.limit_up));
   const histHg=histOf(x=>_num(x.highest_consec));
@@ -3338,7 +3384,7 @@ function buildLongtouBootstrap(page){
      线性映射到图表 -100..100 的轴：0.5 为中性，1=100 极强，0=-100 极弱。
      早前这里是全 null —— 图上只剩当日一个孤点，看不出情绪是在升温还是退潮。
      映射是纯线性变换，不引入任何新假设；口径写在注释里便于复核。 */
-  const histScore=series.map(x=>{
+  const histScore=histSeries.map(x=>{
     const v=_num(x.score);
     return v==null?null:Math.round((v-0.5)*200);
   });
@@ -3348,7 +3394,9 @@ function buildLongtouBootstrap(page){
     return Math.round(rate*lu/(1-rate));
   });
 
-  const labels=dates.length ? dates.map(_mmdd) : [_mmdd(day)];
+  let labels=dates.length ? dates.map(_mmdd) : [_mmdd(day)];
+  /* 追加「今天」那一格：历史长度必须正好等于 labels-1，末点留给 buildP1Series 现算 */
+  if(appendToday && labels[labels.length-1]!==want) labels=labels.concat([want]);
   /* 昨日涨停股今日表现：feedback.details 是「昨日每个梯队 → 今天涨跌」的逐只样本，
      比只看跌幅榜更能回答「接力有没有肉」。个别日期拿不到样本就是空数组。 */
   const feedback=_arr(_obj(facts.feedback).details).map(_obj);
@@ -3359,6 +3407,9 @@ function buildLongtouBootstrap(page){
   return {
     TODAY: day,
     T0: { date:day, ztTotal:ztTotal==null?zt.length:ztTotal,
+          /* factsOk：盘面事实这一块到底有没有取到。缺数时页面上的「0」要显示成「—」，
+             不能让「0 只炸板」这种假结论混进判断。 */
+          factsOk:Object.keys(facts).length>0,
           dtTotal:dtTotal==null?0:dtTotal, zbTotal:zbTotal==null?zb.length:zbTotal, zt:zt, zb:zb,
           /* 事件与周期：异动监管(P5)、每日复盘的大面/跌停(P3)、监控起始日推算都要用 */
           lossEvents:lossEvents, feedback:feedback, cycleDates:dates,
@@ -3394,21 +3445,224 @@ function applyBootstrap(j){
   if(Array.isArray(j.AUC) && j.AUC.length) AUC = j.AUC;
   if(Array.isArray(j.NEWS) && j.NEWS.length) NEWS = j.NEWS;
   if(Array.isArray(j.HOT) && j.HOT.length) HOT = j.HOT;
+  /* 新序列若不含原来选的窗口起点，说明历史窗口已经换了（换了业务日），
+     起点失效就退回首日，否则图上会出现「开始时间写着 11-20、柱子从 11-05 起」。 */
+  if(DT && DT.start && Array.isArray(DATES) && DATES.indexOf(_mmdd(DT.start))<0) DT.start=null;
 }
-/* 静态骨架里写死的日期跟着业务日走（只改纯文本节点，不动结构） */
-function syncStaticDate(){
-  /* 静态骨架里的日期是按原程序 12-04 那一版画的，数据一换就对不上：
-     - 右上梯队表上方的粉色日期写的是 2026-11-30（原程序里也是这版快照）
-     - 左栏「开始时间」写的是 2026-11-05，但端点只回 10 个交易日
-     两处都跟着真实数据走：结束日=TODAY，开始日=序列首日，
-     否则界面上会出现「开始时间 11-05 / 图上第一根柱子 11-23」这种自相矛盾。 */
-  const first = (DATES && DATES.length) ? DATES[0] : null;
-  document.querySelectorAll('span,div').forEach(el=>{
-    if(el.children.length) return;
-    const t = el.textContent.trim();
-    if(t === '2026-12-04' || t === '2026-11-30') el.textContent = TODAY;
-    else if(t === '2026-11-05' && first) el.textContent = first;
+/* ==========================================================================
+   日期控件 —— 结束时间 = 业务日（重取数）；开始时间 = 图表窗口左界（只裁剪）
+   --------------------------------------------------------------------------
+   原程序这两个 ◀ ▶ 是真控件，点一下换一天。网页端早前把日期写成了静态文本，
+   箭头纯装饰、点了没反应 —— 看起来像页面卡死。这里把它们接上：
+
+     · 结束时间（业务日）：换日 → POST 三块 page 查询并带上 date → 整页重绘。
+       端点没有「窗口长度」参数，换日会连带把历史序列整体平移一天。
+     · 开始时间：只改图表 x 轴左界，不重取数（P1/P6/P8/P10 四张日线图同步）。
+     · 日期本体可点，弹「端点真正返回过的交易日」列表；翻到没数据的日子
+       会被拒并回滚 —— 不装作能翻。
+   ========================================================================== */
+function isoPad(n){ return String(n).padStart(2,'0'); }
+function isoOf(d){ return d.getFullYear()+'-'+isoPad(d.getMonth()+1)+'-'+isoPad(d.getDate()); }
+/* 'MM-DD' → 'YYYY-MM-DD'：年份取业务日那年；业务日在 1 月、序列还在 12 月时回退一年 */
+function isoOfMmdd(mm){
+  const m=parseInt(String(mm).slice(0,2),10);
+  const base=new Date(TODAY+'T00:00:00');
+  const y=base.getFullYear() - (m>base.getMonth()+1 ? 1 : 0);
+  return y+'-'+String(mm).slice(0,5);
+}
+/* 往后/往前挪 n 个「工作日」（只跳周末；节假日交给端点判定，取不到就回滚） */
+function stepDay(iso, delta){
+  const d=new Date(iso+'T00:00:00');
+  if(isNaN(d.getTime())) return iso;
+  let left=Math.abs(delta)||1;
+  while(left>0){
+    d.setDate(d.getDate()+(delta>0?1:-1));
+    const w=d.getDay();
+    if(w!==0&&w!==6) left--;
+  }
+  return isoOf(d);
+}
+function dateList(){ return (DATES||[]).map(isoOfMmdd); }
+/* 图表窗口 [i0,i1]：右界恒为业务日（序列末点），左界由「开始时间」决定 */
+function winRange(){
+  const n=DATES.length;
+  if(!n) return [0,-1];
+  let i0=0;
+  const i1=n-1;
+  if(DT.start){
+    const k=DATES.indexOf(_mmdd(DT.start));
+    if(k>=0 && k<=i1) i0=k;
+  }
+  return [i0,i1];
+}
+function winSlice(arr){
+  const [i0,i1]=winRange();
+  return arr.slice(i0,i1+1);
+}
+
+/* 取某一天的整屏数据。
+   分两段发：先 bootstrap（盘面事实/天梯/周期）→ 画首屏 → 再补 extra+rotation。
+   三块并发会让上游一次吃到十来个请求（每个 page 查询内部再拆多个端点），
+   东财/问财那边经常直接掐一个回来，页面上就变成「有一块莫名 failed」。
+   串行只慢一秒多，但换来的是切日基本不会失败。 */
+async function loadDay(d){
+  const post=(name,ids)=>fetch('/api/page/'+name,{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({blockArgs:Object.fromEntries(ids.map(id=>[id,{date:d}]))})
+    }).then(r=>r.ok?r.json():null).catch(()=>null);
+  const boot=()=>post('longtou_bootstrap',['facts','ladder','cycle']);
+
+  let page=await boot();
+  let j=page?buildLongtouBootstrap(page,d):null;
+  /* 上游偶发抽风时三块会一起失败，隔一秒重试一次往往就回来了 */
+  if(!j || !j.T0 || !j.T0.zt || !j.T0.zt.length){
+    await new Promise(r=>setTimeout(r,1200));
+    page=await boot();
+    j=page?buildLongtouBootstrap(page,d):null;
+  }
+  if(!j) return {ok:false, why:'请求失败'};
+
+  /* 盘中看今天：周期序列还停在昨天，甚至整块缺席 → 保留原历史，把今天追加成末点 */
+  const want=_mmdd(d);
+  const shortSeries=!j.DATES || j.DATES.length<3;
+  if(shortSeries && DATES.length>=3){
+    const labels=DATES[DATES.length-1]===want ? DATES.slice() : DATES.concat([want]);
+    j.DATES=labels; j.D10=labels.slice(-10);
+    j.HIST={};                    /* 不覆盖旧历史：长度正好 = 新 labels - 1，当日值由 tail 补 */
+    j.TODAY=d;
+  }
+  if(!j.T0 || !j.T0.zt || !j.T0.zt.length){
+    const why=(page&&page.blocks||[]).map(x=>x.id+' '+x.status).join(' / ')||'请求失败';
+    return {ok:false, why};
+  }
+
+  applyBootstrap(j);
+  /* 窗口起点不在这里清：换了业务日，旧起点多半已不在新序列里，
+     applyBootstrap 会自动把它退回首日；同一天点「刷新」则应当保留原窗口。 */
+  renderAll(); syncDateUI();
+
+  const [b,c]=await Promise.all([
+    post('longtou_extra',['themes','firstboard','turnover']),
+    post('longtou_rotation',['rotation'])
+  ]);
+  if(b) applyExtra(b);
+  if(c) applyExtra(c);
+  renderAll(); syncDateUI();
+  return {ok:true};
+}
+
+/* 换业务日：「今天」也能选 —— 盘中时盘面事实/情绪周期常常还没当日数据，
+   缺口按「—」留空（见 T0.factsOk），不拿 0 冒充。 */
+async function setEndDate(d){
+  if(DT.busy) return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+  if(d > isoOf(new Date())){ toast(d+' 还没到，选不了未来日期'); return; }
+  if(d===TODAY){ toast('当前业务日就是 '+d); return; }
+  DT.busy=true; document.documentElement.style.cursor='progress';
+  try{
+    const r=await loadDay(d);
+    if(!r.ok){
+      toast(d+' 没取到涨停池（'+r.why+'），仍显示 '+TODAY);
+      return;
+    }
+    toast(d===isoOf(new Date())
+      ? '正在看今天（盘中未收盘）：盘面事实/情绪周期可能不全，缺口留空'
+      : '已切到 '+TODAY+'（历史窗口 '+DATES[0]+' ~ '+DATES[DATES.length-1]+'）');
+  }catch(e){
+    toast('切日失败：'+(e&&e.message?e.message:e));
+  }finally{
+    DT.busy=false; document.documentElement.style.cursor='';
+  }
+}
+/* 开始时间：只在已有历史里挪窗口，越界如实拒绝 */
+function setStartDate(d){
+  if(!DATES.length) return;
+  const k=DATES.indexOf(_mmdd(d));
+  if(k<0){
+    toast('端点只回了 '+DATES[0]+' ~ '+DATES[DATES.length-1]+' 这段历史，'+_mmdd(d)+' 不在其中');
+    return;
+  }
+  DT.start = k===0 ? null : d;
+  renderAll(); syncDateUI();
+}
+
+/* 日期选择框：点日期弹原生日历（不是下拉列表 —— 日历能直接跳月、看星期，
+   翻十几个交易日找某天比列表快）。范围 [端点最早可用日, 今天]，
+   「今天」也允许选（盘中数据不全时缺口留空，不编数）。 */
+let _dtInput=null;
+function closeDatePick(){
+  if(_dtInput){ _dtInput.remove(); _dtInput=null; }
+}
+function openDatePick(anchor, role){
+  closeDatePick();
+  const r=anchor.getBoundingClientRect();
+  const inp=document.createElement('input');
+  inp.type='date';
+  inp.className='dtin';
+  inp.value = role==='start' ? (DT.start || isoOfMmdd(DATES[0]||_mmdd(TODAY))) : TODAY;
+  if(DATES.length) inp.min = isoOfMmdd(DATES[0]);      /* 端点更早的历史没有，选了也是空 */
+  inp.max = role==='start' ? TODAY : isoOf(new Date()); /* 结束时间可以到今天 */
+  inp.style.left = Math.max(8, Math.min(r.left, window.innerWidth-190))+'px';
+  inp.style.top  = (r.bottom+4)+'px';
+  inp.onchange = ()=>{
+    const v=inp.value;
+    closeDatePick();
+    if(!v) return;
+    if(role==='start') setStartDate(v); else setEndDate(v);
+  };
+  inp.onblur = ()=>setTimeout(()=>{ if(_dtInput===inp) closeDatePick(); }, 180);
+  document.body.appendChild(inp);
+  _dtInput=inp;
+  /* 直接弹日历；某些浏览器不支持 showPicker 就退化成聚焦输入框 */
+  try{ if(inp.showPicker) inp.showPicker(); else inp.focus(); }catch(e){ inp.focus(); }
+}
+/* 把 data-date 的文本统一刷成当前口径（业务日 / 窗口起点）。
+   统一用 YYYY-MM-DD：原程序这几个位置写的都是完整日期，
+   只在「开始时间」上写 MM-DD、旁边「结束时间」写 YYYY-MM-DD 会显得像两个口径。 */
+function syncDateUI(){
+  document.querySelectorAll('[data-date]').forEach(el=>{
+    const role=el.getAttribute('data-date');
+    if(role==='start') el.textContent = DATES.length ? (DT.start || isoOfMmdd(DATES[0])) : '—';
+    else el.textContent = TODAY;
   });
+  const t=document.getElementById('p10today'), d=document.getElementById('p10date');
+  if(t) t.textContent=TODAY;
+  if(d) d.textContent=TODAY;
+}
+/* 兼容旧调用点：以前靠「按文本内容瞎猜」替换日期，现在改由 data-date 声明 */
+function syncStaticDate(){ syncDateUI(); }
+
+/* 绑定：箭头点一次挪一天，日期点开列表 */
+function bindDateControls(){
+  document.addEventListener('click', ev=>{
+    const arrow=ev.target.closest && ev.target.closest('[data-arrow]');
+    if(arrow){
+      ev.stopPropagation();
+      const [role,dir]=String(arrow.getAttribute('data-arrow')).split(':');
+      const step=Number(dir)||1;
+      if(role==='start'){
+        const list=dateList();
+        if(!list.length) return;
+        const cur=DT.start||list[0];
+        const k=list.indexOf(cur);
+        const nk=k+step;
+        if(nk<0){ toast('已经是最早可用的 '+list[0]); return; }
+        if(nk>list.length-1){ toast('最晚只到业务日 '+TODAY); return; }
+        setStartDate(list[nk]);
+      }else{
+        setEndDate(stepDay(TODAY, step));
+      }
+      return;
+    }
+    const cell=ev.target.closest && ev.target.closest('[data-date]');
+    if(cell){
+      ev.stopPropagation();
+      openDatePick(cell, cell.getAttribute('data-date')==='start'?'start':'end');
+      return;
+    }
+    closeDatePick();
+  });
+  document.addEventListener('keydown', ev=>{ if(ev.key==='Escape') closeDatePick(); });
 }
 /* 轻提示：做不到的功能（通达信导入、导出、清缓存）如实说一句，不留哑按钮 */
 function toast(msg){
@@ -3427,24 +3681,26 @@ function toast(msg){
   clearTimeout(el._t);
   el._t=setTimeout(()=>{ el.style.opacity='0'; },2400);
 }
-/* 「刷新列表」按钮：三屏数据一起重取（都并行） */
+/* 「刷新列表」按钮：重取当前这一天的整屏数据。
+   带上当前业务日 —— 用户翻到 11-20 看复盘，点刷新不能把他弹回最新一天。 */
 async function refreshData(){
+  if(DT.busy) return;
+  DT.busy=true; document.documentElement.style.cursor='progress';
   try{
-    const [a,b,c]=await Promise.all([
-      fetch('/api/page/longtou_bootstrap').then(r=>r.ok?r.json():null).catch(()=>null),
-      fetch('/api/page/longtou_extra').then(r=>r.ok?r.json():null).catch(()=>null),
-      fetch('/api/page/longtou_rotation').then(r=>r.ok?r.json():null).catch(()=>null)
-    ]);
-    if(a){ const j=buildLongtouBootstrap(a); if(j.T0 && j.T0.zt && j.T0.zt.length){ applyBootstrap(j); syncStaticDate(); } }
-    if(b) applyExtra(b);
-    if(c) applyExtra(c);
-    renderAll();
+    const r=await loadDay(TODAY);
+    toast(r.ok ? '已刷新 '+TODAY : (TODAY+' 这次没取全（'+r.why+'），保留上一版'));
   }catch(e){
     toast('取数失败：'+e.message);
+  }finally{
+    DT.busy=false; document.documentElement.style.cursor='';
   }
 }
 
 (async function injectLive(){
+  /* 日期控件（开始/结束时间、◀ ▶ 箭头、日期下拉）在首屏就可用 ——
+     它只依赖 DOM，不依赖数据；数据没到时点了会提示「还没取到交易日序列」。 */
+  bindDateControls();
+
   /* 6 张表要能自己滚：.tbody 默认 overflow:hidden（P1 右栏靠装饰滚动条），
      这几张是实打实几十行，必须真滚。 */
   ['p3main','p3side','p2rt1','p2rt2','p5tb','p6tb','p8tb','p9tb','p10lg','p10fb','p12rt','p7stocks','p7pot','p7news','p7hot','p7feed']
